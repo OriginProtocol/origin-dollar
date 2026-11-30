@@ -32,16 +32,27 @@ describe("OUSD auto withdrawal action", () => {
       shortfall: usdc("50000"),
       targetBuffer: usdc("56551"),
       strategyBalance: usdc("1000000"),
+      moduleEnabled: true,
+      activationError: undefined,
+      activationChecks: [],
+      bufferReads: 0,
     };
     originalLog = console.log;
     console.log = (...args) => lines.push(args.join(" "));
     let reads = 0;
     const module = {
       address: "0x0000000000000000000000000000000000000011",
+      safeContract: async () => "0x0000000000000000000000000000000000000055",
       asset: async () => "0x0000000000000000000000000000000000000022",
       strategy: async () => "0x0000000000000000000000000000000000000033",
-      liquidityShortfall: async () => (reads++ ? usdc("0") : state.shortfall),
-      targetBuffer: async () => state.targetBuffer,
+      liquidityShortfall: async () => {
+        state.bufferReads++;
+        return reads++ ? usdc("0") : state.shortfall;
+      },
+      targetBuffer: async () => {
+        state.bufferReads++;
+        return state.targetBuffer;
+      },
       connect: () => module,
       callStatic: {
         fundWithdrawals: async (includeBuffer, options) => {
@@ -61,6 +72,19 @@ describe("OUSD auto withdrawal action", () => {
         getContractAt: async (name, address) => {
           resolutions.push({ name, address });
           if (name === "AutoWithdrawalModule") return module;
+          if (Array.isArray(name)) {
+            assert.deepEqual(name, [
+              "function isModuleEnabled(address module) view returns (bool)",
+            ]);
+            assert.equal(address, await module.safeContract());
+            return {
+              isModuleEnabled: async (moduleAddress) => {
+                state.activationChecks.push(moduleAddress);
+                if (state.activationError) throw state.activationError;
+                return state.moduleEnabled;
+              },
+            };
+          }
           if (name === "IStrategy") {
             return {
               checkBalance: async (asset) => {
@@ -121,6 +145,45 @@ describe("OUSD auto withdrawal action", () => {
     assert(
       lines.some((line) => line.includes("Remaining shortfall : 0.0 USDC"))
     );
+  });
+
+  it("checks activation on the module's own Safe before reading buffer views", async () => {
+    await task.fundWithdrawals({});
+    assert.deepEqual(state.activationChecks, [
+      "0x0000000000000000000000000000000000000011",
+    ]);
+    assert.equal(
+      resolutions[1].address,
+      "0x0000000000000000000000000000000000000055"
+    );
+    assert.equal(calls.length, 1);
+  });
+
+  it("fails clearly when the module is disabled without reading new views or simulating", async () => {
+    state.moduleEnabled = false;
+    await assert.rejects(task.fundWithdrawals({}), (error) => {
+      assert.match(
+        error.message,
+        /AutoWithdrawalModule 0x0000000000000000000000000000000000000011 is not enabled on Safe 0x0000000000000000000000000000000000000055/
+      );
+      assert.match(
+        error.message,
+        /Enable the replacement module before resuming otokenOusdAutoWithdrawal/
+      );
+      return true;
+    });
+    assert.equal(state.bufferReads, 0);
+    assert.equal(resolutions.length, 2);
+    assert.equal(simulations.length, 0);
+    assert.equal(calls.length, 0);
+  });
+
+  it("propagates an activation-check failure without reading buffer views or sending", async () => {
+    state.activationError = new Error("Safe RPC unavailable");
+    await assert.rejects(task.fundWithdrawals({}), /Safe RPC unavailable/);
+    assert.equal(state.bufferReads, 0);
+    assert.equal(simulations.length, 0);
+    assert.equal(calls.length, 0);
   });
 
   it("respects an explicit replacement module address", async () => {

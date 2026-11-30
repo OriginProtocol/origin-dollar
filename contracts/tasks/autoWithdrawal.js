@@ -36,6 +36,17 @@ async function fundWithdrawals({ gasLimit, module, bufferThreshold = 100 }) {
   const signerAddress = await signer.getAddress();
   const autoWithdrawalModule = await resolveAutoWithdrawalModule(module);
 
+  const safeAddress = await autoWithdrawalModule.safeContract();
+  const safe = await getContractAt(
+    ["function isModuleEnabled(address module) view returns (bool)"],
+    safeAddress
+  );
+  if (!(await safe.isModuleEnabled(autoWithdrawalModule.address))) {
+    throw new Error(
+      `AutoWithdrawalModule ${autoWithdrawalModule.address} is not enabled on Safe ${safeAddress}. Enable the replacement module before resuming otokenOusdAutoWithdrawal.`
+    );
+  }
+
   const assetAddress = await autoWithdrawalModule.asset();
   const asset = await getContractAt("IBasicToken", assetAddress);
   const assetDecimals = await asset.decimals();

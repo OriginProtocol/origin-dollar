@@ -87,14 +87,29 @@ an on-chain transaction or module/ABI change. The existing schedule is unchanged
 Rollout requires a replacement module because the existing module is not
 upgradeable. Deployment `016_AutoWithdrawalBuffer` deploys the replacement with
 the existing module's Safe and strategy, and the Talos relayer as operator.
-The Safe must enable the replacement, disable the old module (using its current
-linked-list predecessor), and set the Vault buffer to 1%. Those Safe transactions
-are simulated in `_fork()` but are not broadcast by the deployment script.
-Run the deployment through `make deploy-mainnet` to refresh
-`deployments/mainnet/AutoWithdrawalModule.json`, then ship the updated descriptor
-and curated `abi/AutoWithdrawalModule.json` in the Talos runner image. Update any
-explicit `--module` override to the replacement address. The new action requires
-the replacement module's views; activate it only after the replacement is enabled.
+Use this coordinated rollout; the updated action is incompatible with the old
+module's views and funding selector:
+
+1. Pause `otokenOusdAutoWithdrawal` in Talos and wait for any in-flight run to
+   finish **before releasing the updated action**.
+2. Deploy through `make deploy-mainnet`, which refreshes
+   `deployments/mainnet/AutoWithdrawalModule.json` locally.
+3. On the Safe, enable the replacement, disable the old module (using its current
+   linked-list predecessor), and call `Vault.setVaultBuffer(1e16)` for 1%.
+   These transactions are simulated in `_fork()`; deployment does not broadcast them.
+4. Verify the replacement is enabled, the old module is disabled, and the Safe,
+   strategy, Talos operator role and Vault buffer are correct. Release the updated
+   Talos runner with the replacement descriptor and curated
+   `abi/AutoWithdrawalModule.json`. Update any explicit `--module` override.
+5. Verify the runner resolves the replacement address and a funding simulation
+   succeeds. Resume the schedule, then trigger and inspect a manual run. If
+   verification fails, keep the action paused until the configuration is corrected.
+
+Before reading the new buffer views, the action resolves `module.safeContract()`
+and checks `Safe.isModuleEnabled(module)`. A disabled module produces an explicit
+error naming both addresses and the missing activation step, without simulating
+or sending a funding transaction. This check does not detect an enabled legacy
+module or provide legacy fallback; the coordinated release remains necessary.
 No Vault/token upgrade or additional pinned action address is needed.
 
 ## Native staking (Ethereum validators)

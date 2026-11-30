@@ -9,13 +9,19 @@ import {CrossChain} from "tests/utils/Addresses.sol";
 
 /// @notice Replace the non-upgradeable withdrawal module with queue + buffer funding.
 /// @dev Deploys only AutoWithdrawalModule; no Vault or token upgrade and no governance proposal.
-///      REQUIRED POST-DEPLOY SAFE TRANSACTIONS (simulated in _fork):
-///      1. Enable the replacement and disable OLD_MODULE (Safe.disableModule needs its predecessor).
-///      2. Set OUSD Vault.setVaultBuffer(1e16) for a 1% idle target.
-///      Verify the Safe and operator roles, then refresh the Talos runner's descriptors/image.
-///      make deploy-mainnet refreshes deployments/mainnet/AutoWithdrawalModule.json automatically.
-///      Talos uses that descriptor's address and abi/AutoWithdrawalModule.json; replace any explicit
-///      --module override as well. No address registry change is needed for the action.
+///      REQUIRED ROLLOUT (manual steps; only the Safe transactions are simulated in _fork):
+///      1. Pause otokenOusdAutoWithdrawal in Talos and let any in-flight run finish BEFORE
+///         releasing the updated action. The old module does not implement the new views/API.
+///      2. Deploy through make deploy-mainnet; it refreshes AutoWithdrawalModule.json locally.
+///      3. The Safe enables the replacement, disables OLD_MODULE (using its predecessor), and
+///         calls OUSD Vault.setVaultBuffer(1e16) for the 1% idle target.
+///      4. Verify replacement enabled / old disabled, Safe, strategy, operator role and buffer;
+///         then release the updated Talos runner with the new descriptor and curated module ABI.
+///         Replace any explicit --module override. No action address-registry change is needed.
+///      5. Verify the runner resolves the replacement and its funding simulation succeeds, then
+///         resume the schedule and trigger a manual run. If verification fails, keep it paused.
+///      The action's isModuleEnabled preflight diagnoses missing Safe activation; it does not
+///      provide legacy-module fallback or remove the need for this coordinated rollout.
 contract $016_AutoWithdrawalBuffer is AbstractDeployScript("016_AutoWithdrawalBuffer") {
     // Retiring deployment. Keep this address fixed after the resolver/descriptor points at its replacement.
     address internal constant OLD_MODULE = 0x90d588fc0eC3DB9c4b417dB4537fE08e063D2ae5;
