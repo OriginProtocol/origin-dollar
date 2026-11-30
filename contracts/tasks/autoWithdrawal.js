@@ -1,3 +1,4 @@
+const { constants } = require("ethers");
 const { formatUnits } = require("ethers/lib/utils");
 
 const { getContractAt } = require("./lib/contracts");
@@ -23,7 +24,14 @@ async function resolveAutoWithdrawalModule(moduleAddress) {
   return await getContractAt("AutoWithdrawalModule", address);
 }
 
-async function fundWithdrawals({ gasLimit, module }) {
+async function fundWithdrawals({ gasLimit, module, bufferThreshold = 100 }) {
+  if (
+    !Number.isInteger(bufferThreshold) ||
+    bufferThreshold < 1 ||
+    bufferThreshold > 10000
+  ) {
+    throw new Error("bufferThreshold must be an integer between 1 and 10000");
+  }
   const signer = await getSigner();
   const signerAddress = await signer.getAddress();
   const autoWithdrawalModule = await resolveAutoWithdrawalModule(module);
@@ -56,6 +64,21 @@ async function fundWithdrawals({ gasLimit, module }) {
     )} ${assetSymbol}`
   );
 
+  const minBufferTopUp = targetBuffer.mul(bufferThreshold).add(9999).div(10000);
+  const queueDeficit = shortfallBefore.gt(targetBuffer)
+    ? shortfallBefore.sub(targetBuffer)
+    : constants.Zero;
+  const bufferDeficit = shortfallBefore.lt(targetBuffer)
+    ? shortfallBefore
+    : targetBuffer;
+  const needsQueueFunding = !queueDeficit.isZero();
+  console.log(
+    `Buffer threshold    : ${formatUnits(
+      minBufferTopUp,
+      assetDecimals
+    )} ${assetSymbol} (${bufferThreshold} bps of target)`
+  );
+
   const txOptions = {};
   if (gasLimit !== undefined) {
     if (gasLimit <= 0) {
@@ -66,9 +89,34 @@ async function fundWithdrawals({ gasLimit, module }) {
     console.log(`Gas limit           : ${gasLimit}`);
   }
 
+  if (shortfallBefore.isZero()) {
+    console.log("Queue and buffer are fully funded; skipping transaction");
+    return;
+  }
+
+  if (!needsQueueFunding) {
+    if (bufferDeficit.lt(minBufferTopUp)) {
+      console.log(
+        "Buffer deficit is below the threshold; skipping transaction"
+      );
+      return;
+    }
+    const strategyContract = await getContractAt("IStrategy", strategy);
+    const strategyBalance = await strategyContract.checkBalance(assetAddress);
+    const cappedAmount = bufferDeficit.lt(strategyBalance)
+      ? bufferDeficit
+      : strategyBalance;
+    if (cappedAmount.lt(minBufferTopUp)) {
+      console.log(
+        "Strategy-capped buffer withdrawal is below the threshold; skipping transaction"
+      );
+      return;
+    }
+  }
+
   const moduleWithSigner = autoWithdrawalModule.connect(signer);
   let includeBuffer;
-  for (const candidate of [true, false]) {
+  for (const candidate of needsQueueFunding ? [true, false] : [true]) {
     const mode = candidate ? "queue and buffer" : "queue only";
     try {
       const success = await moduleWithSigner.callStatic.fundWithdrawals(
@@ -89,7 +137,7 @@ async function fundWithdrawals({ gasLimit, module }) {
   }
 
   if (includeBuffer === undefined) {
-    console.log("Neither funding simulation succeeded; skipping transaction");
+    console.log("No funding simulation succeeded; skipping transaction");
     return;
   }
 

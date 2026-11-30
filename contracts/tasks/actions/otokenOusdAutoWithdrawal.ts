@@ -10,6 +10,12 @@ action({
   chains: [1],
   params: (t) => {
     t.addOptionalParam(
+      "bufferThreshold",
+      "Minimum buffer-only top-up as basis points of the target buffer (1-10000)",
+      100,
+      types.int
+    );
+    t.addOptionalParam(
       "gasLimit",
       "Gas limit to use when calling fundWithdrawals",
       4000000,

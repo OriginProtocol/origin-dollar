@@ -1,6 +1,8 @@
 const assert = require("node:assert/strict");
 const { utils } = require("ethers");
 
+const usdc = (value) => utils.parseUnits(value, 6);
+
 const taskPath = require.resolve("../autoWithdrawal");
 const dependencies = {
   contracts: require.resolve("../lib/contracts"),
@@ -16,6 +18,7 @@ describe("OUSD auto withdrawal action", () => {
   let calls;
   let simulations;
   let simulationResults;
+  let state;
   let task;
 
   beforeEach(() => {
@@ -25,6 +28,11 @@ describe("OUSD auto withdrawal action", () => {
     calls = [];
     simulations = [];
     simulationResults = [true];
+    state = {
+      shortfall: usdc("50000"),
+      targetBuffer: usdc("56551"),
+      strategyBalance: usdc("1000000"),
+    };
     originalLog = console.log;
     console.log = (...args) => lines.push(args.join(" "));
     let reads = 0;
@@ -32,9 +40,8 @@ describe("OUSD auto withdrawal action", () => {
       address: "0x0000000000000000000000000000000000000011",
       asset: async () => "0x0000000000000000000000000000000000000022",
       strategy: async () => "0x0000000000000000000000000000000000000033",
-      liquidityShortfall: async () =>
-        utils.parseUnits(reads++ ? "0" : "50000", 6),
-      targetBuffer: async () => utils.parseUnits("56551", 6),
+      liquidityShortfall: async () => (reads++ ? usdc("0") : state.shortfall),
+      targetBuffer: async () => state.targetBuffer,
       connect: () => module,
       callStatic: {
         fundWithdrawals: async (includeBuffer, options) => {
@@ -53,9 +60,16 @@ describe("OUSD auto withdrawal action", () => {
       contracts: {
         getContractAt: async (name, address) => {
           resolutions.push({ name, address });
-          return name === "AutoWithdrawalModule"
-            ? module
-            : { decimals: async () => 6, symbol: async () => "USDC" };
+          if (name === "AutoWithdrawalModule") return module;
+          if (name === "IStrategy") {
+            return {
+              checkBalance: async (asset) => {
+                assert.equal(asset, await module.asset());
+                return state.strategyBalance;
+              },
+            };
+          }
+          return { decimals: async () => 6, symbol: async () => "USDC" };
         },
       },
       signers: {
@@ -131,6 +145,7 @@ describe("OUSD auto withdrawal action", () => {
     it(`falls back to one queue-only transaction when combined simulation ${
       failure === false ? "returns false" : "reverts"
     }`, async () => {
+      state.shortfall = state.targetBuffer.add(usdc("50000"));
       simulationResults = [failure, true];
       await task.fundWithdrawals({ gasLimit: 4000000 });
       assert.deepEqual(simulations, [
@@ -151,6 +166,7 @@ describe("OUSD auto withdrawal action", () => {
     it(`sends no transaction when both simulations fail (${results
       .map((r) => (r === false ? "false" : "revert"))
       .join(", ")})`, async () => {
+      state.shortfall = state.targetBuffer.add(usdc("50000"));
       simulationResults = results;
       await task.fundWithdrawals({});
       assert.deepEqual(
@@ -176,6 +192,155 @@ describe("OUSD auto withdrawal action", () => {
     assert.equal(simulations.length, 1);
     assert.equal(calls.length, 1);
   });
+
+  it("uses the default 1% of target threshold for direct handler calls", async () => {
+    state.shortfall = usdc("565.50");
+    await task.fundWithdrawals({});
+    assert.equal(simulations.length, 0);
+    assert.equal(calls.length, 0);
+    assert(
+      lines.some((line) =>
+        line.includes("Buffer threshold    : 565.51 USDC (100 bps of target)")
+      )
+    );
+    assert(
+      lines.some((line) =>
+        line.includes("Buffer deficit is below the threshold")
+      )
+    );
+    assert(!resolutions.some((r) => r.name === "IStrategy"));
+  });
+
+  for (const gap of ["565.51", "565.52"]) {
+    it(`tops up a buffer deficit of ${gap} USDC at or above the threshold`, async () => {
+      state.shortfall = usdc(gap);
+      await task.fundWithdrawals({});
+      assert.deepEqual(simulations, [{ includeBuffer: true, options: {} }]);
+      assert.deepEqual(calls, [{ includeBuffer: true, options: {} }]);
+    });
+  }
+
+  for (const [gap, expectedCalls] of [
+    ["0.000001", 0],
+    ["0.000002", 1],
+  ]) {
+    it(`rounds a fractional base-unit minimum up for a ${gap} USDC gap`, async () => {
+      state.targetBuffer = usdc("0.000101");
+      state.shortfall = usdc(gap);
+      await task.fundWithdrawals({});
+      assert.equal(calls.length, expectedCalls);
+      assert.equal(simulations.length, expectedCalls);
+      assert(
+        lines.some((line) =>
+          line.includes("Buffer threshold    : 0.000002 USDC")
+        )
+      );
+    });
+  }
+
+  for (const [bps, gap, expectedCalls] of [
+    [1, "5.655099", 0],
+    [1, "5.6551", 1],
+    [500, "2827.54", 0],
+    [500, "2827.55", 1],
+    [10000, "56550.99", 0],
+    [10000, "56551", 1],
+  ]) {
+    it(`applies a configurable ${bps} bps minimum to a ${gap} USDC gap`, async () => {
+      state.shortfall = usdc(gap);
+      await task.fundWithdrawals({ bufferThreshold: bps });
+      assert.equal(calls.length, expectedCalls);
+      assert.equal(simulations.length, expectedCalls);
+    });
+  }
+
+  for (const [balance, expectedCalls] of [
+    ["565.509999", 0],
+    ["565.51", 1],
+    ["0", 0],
+  ]) {
+    it(`checks the capped buffer withdrawal with ${balance} USDC in the strategy`, async () => {
+      state.strategyBalance = usdc(balance);
+      await task.fundWithdrawals({});
+      assert.equal(calls.length, expectedCalls);
+      assert.equal(simulations.length, expectedCalls);
+      if (!expectedCalls)
+        assert(
+          lines.some((line) =>
+            line.includes(
+              "Strategy-capped buffer withdrawal is below the threshold"
+            )
+          )
+        );
+    });
+  }
+
+  it("funds a one-base-unit queue deficit regardless of the threshold or strategy cap", async () => {
+    state.shortfall = state.targetBuffer.add(1);
+    state.strategyBalance = usdc("0.000001");
+    await task.fundWithdrawals({ bufferThreshold: 10000 });
+    assert.deepEqual(calls, [{ includeBuffer: true, options: {} }]);
+    assert(!resolutions.some((r) => r.name === "IStrategy"));
+  });
+
+  it("preserves queue-only fallback for a one-base-unit queue deficit", async () => {
+    state.shortfall = state.targetBuffer.add(1);
+    simulationResults = [false, true];
+    await task.fundWithdrawals({ bufferThreshold: 10000 });
+    assert.deepEqual(
+      simulations.map((entry) => entry.includeBuffer),
+      [true, false]
+    );
+    assert.deepEqual(calls, [{ includeBuffer: false, options: {} }]);
+  });
+
+  for (const failure of [false, new Error("Insufficient buffer liquidity")]) {
+    it(`skips a failed buffer-only simulation without queue-only fallback (${
+      failure === false ? "false" : "revert"
+    })`, async () => {
+      simulationResults = [failure, true];
+      await task.fundWithdrawals({});
+      assert.deepEqual(simulations, [{ includeBuffer: true, options: {} }]);
+      assert.equal(calls.length, 0);
+    });
+  }
+
+  for (const target of ["56551", "0"]) {
+    it(`skips a fully funded target of ${target} USDC without a simulation`, async () => {
+      state.shortfall = usdc("0");
+      state.targetBuffer = usdc(target);
+      await task.fundWithdrawals({});
+      assert.equal(simulations.length, 0);
+      assert.equal(calls.length, 0);
+      assert(!resolutions.some((r) => r.name === "IStrategy"));
+      assert(
+        lines.some((line) =>
+          line.includes("fully funded; skipping transaction")
+        )
+      );
+    });
+  }
+
+  it("funds the queue with a zero buffer target", async () => {
+    state.targetBuffer = usdc("0");
+    state.shortfall = usdc("0.000001");
+    await task.fundWithdrawals({});
+    assert.deepEqual(calls, [{ includeBuffer: true, options: {} }]);
+  });
+
+  for (const invalid of [0, -1, 10001, 1.5, NaN, Infinity, "100", null]) {
+    it(`rejects invalid bufferThreshold ${String(
+      invalid
+    )} before resolving contracts`, async () => {
+      await assert.rejects(
+        task.fundWithdrawals({ bufferThreshold: invalid }),
+        /bufferThreshold must be an integer between 1 and 10000/
+      );
+      assert.equal(resolutions.length, 0);
+      assert.equal(simulations.length, 0);
+      assert.equal(calls.length, 0);
+    });
+  }
 
   it("ships the buffer views and funding call in the curated ABI", () => {
     const abi = new utils.Interface(

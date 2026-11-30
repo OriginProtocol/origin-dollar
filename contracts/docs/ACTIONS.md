@@ -40,16 +40,29 @@ Cron times are UTC. Enable state and operational caveats (e.g. "do not enable",
 ### OUSD withdrawal and idle buffer funding
 
 `otokenOusdAutoWithdrawal` calls
-`AutoWithdrawalModule.fundWithdrawals(includeBuffer)`. The replacement module deployed by `016_AutoWithdrawalBuffer` reads the Vault's
+`AutoWithdrawalModule.fundWithdrawals(includeBuffer)`. The replacement module
+deployed by `016_AutoWithdrawalBuffer` reads the Vault's
 `vaultBuffer` on each run and targets `OUSD.totalSupply() * vaultBuffer / 1e18`,
 scaled to USDC's six decimals with the same rounding as Vault allocation. It
 reserves USDC for **all queued, unclaimed withdrawals** before counting any idle
 buffer. Existing Vault cash is used first; the module withdraws only the deficit
 from its configured strategy, capped by the strategy's reported balance.
+
+Talos applies a buffer-only top-up threshold via `--bufferThreshold` (integer
+1–10000, default **100**, meaning **1% of the target buffer**, not OUSD supply).
+The minimum amount is `ceil(targetBuffer * bufferThreshold / 10000)` in base
+asset units. For example, a 56,551 USDC target has a 565.51 USDC minimum top-up.
+When only the buffer needs funding, the action skips without a transaction if
+the gap is below this amount or the strategy's reported balance caps the actual
+withdrawal below it. Equality is eligible. Fully funded targets also skip.
+Queue deficits bypass the minimum entirely, regardless of size, and may include
+small buffer top-ups in the same withdrawal.
+
 Before broadcasting, the action simulates `fundWithdrawals(true)` with its signer
-and gas limit. If that reverts or returns `false`, it simulates
-`fundWithdrawals(false)` to fund only the withdrawal queue. Only the successful
-mode is submitted, as a single transaction; if both simulations fail, no
+and gas limit. If that reverts or returns `false` and queue funding is needed,
+it simulates `fundWithdrawals(false)` to fund only the withdrawal queue. Only
+the successful mode is submitted, as a single transaction; if all eligible
+simulations fail, no
 transaction is sent. The module returns `false` for a failed Safe execution or an
 empty strategy, so a soft failure cannot be mistaken for a successful simulation.
 A successful partial withdrawal remains capped by the strategy's reported balance.
@@ -63,9 +76,13 @@ amount. Replenishment occurs on the action's existing twice-daily schedule, so
 withdrawals can consume the buffer between runs. Strategy withdrawals may also
 fail when the strategy's reported balance exceeds immediately available liquidity;
 the module emits `WithdrawalFailed` and returns `false`. Simulation selects the
-queue-only fallback before sending a transaction. State can change between
-simulation and inclusion; an on-chain soft failure is still logged without a
+queue-only fallback when queue funding is needed before sending a transaction.
+State can change between simulation and inclusion; an on-chain soft failure is still logged without a
 second transaction.
+
+The threshold is a Talos policy; direct module callers can still make smaller
+top-ups. Updating the runner or action parameter changes the threshold without
+an on-chain transaction or module/ABI change. The existing schedule is unchanged.
 
 Rollout requires a replacement module because the existing module is not
 upgradeable. Deployment `016_AutoWithdrawalBuffer` deploys the replacement with
