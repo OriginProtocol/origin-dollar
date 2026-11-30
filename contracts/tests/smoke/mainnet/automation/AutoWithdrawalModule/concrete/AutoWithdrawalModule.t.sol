@@ -8,6 +8,9 @@ import {
 
 // --- Test utilities
 import {Mainnet} from "tests/utils/Addresses.sol";
+import {IVault} from "contracts/interfaces/IVault.sol";
+import {IOToken} from "contracts/interfaces/IOToken.sol";
+import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 
 contract Smoke_Concrete_AutoWithdrawalModule_Test is Smoke_AutoWithdrawalModule_Shared_Test {
     function test_vault() public view {
@@ -27,13 +30,6 @@ contract Smoke_Concrete_AutoWithdrawalModule_Test is Smoke_AutoWithdrawalModule_
         assertNotEq(address(autoWithdrawalModule.safeContract()), address(0));
     }
 
-    function test_pendingShortfall() public view {
-        // Should return a valid value (not revert)
-        uint256 shortfall = autoWithdrawalModule.pendingShortfall();
-        // Shortfall is queued - claimable, which is always >= 0
-        assertGe(shortfall, 0);
-    }
-
     function test_operatorRole() public view {
         bytes32 operatorRole = autoWithdrawalModule.OPERATOR_ROLE();
         // validatorRegistrator should be operator or some operator should exist
@@ -43,16 +39,41 @@ contract Smoke_Concrete_AutoWithdrawalModule_Test is Smoke_AutoWithdrawalModule_
         );
     }
 
+    function test_targetBuffer_matchesVaultAllocation() public view {
+        IVault vault = IVault(autoWithdrawalModule.vault());
+        uint256 supply = IOToken(vault.oToken()).totalSupply();
+        assertEq(vault.vaultBuffer(), 1e16);
+        assertEq(autoWithdrawalModule.targetBuffer(), supply * vault.vaultBuffer() / 1e18 / 1e12);
+    }
+
+    function test_fundWithdrawals_replenishesBufferFromLiveStrategy() public {
+        IVault vault = IVault(autoWithdrawalModule.vault());
+        uint256 target = autoWithdrawalModule.targetBuffer();
+        // Keep exactly the funds already reserved for the queue, making the idle buffer empty.
+        uint256 reserved = vault.withdrawalQueueMetadata().claimable - vault.withdrawalQueueMetadata().claimed;
+        deal(Mainnet.USDC, address(vault), reserved);
+        assertGe(autoWithdrawalModule.liquidityShortfall(), target);
+
+        bytes32 role = autoWithdrawalModule.OPERATOR_ROLE();
+        vm.prank(autoWithdrawalModule.getRoleMember(role, 0));
+        autoWithdrawalModule.fundWithdrawals();
+
+        assertEq(autoWithdrawalModule.liquidityShortfall(), 0, "Queue and buffer must be funded");
+        assertEq(vault.withdrawalQueueMetadata().claimable, vault.withdrawalQueueMetadata().queued);
+        uint256 outstanding = vault.withdrawalQueueMetadata().queued - vault.withdrawalQueueMetadata().claimed;
+        assertGe(IERC20(Mainnet.USDC).balanceOf(address(vault)) - outstanding, target);
+    }
+
     function test_fundWithdrawals() public {
         bytes32 operatorRole = autoWithdrawalModule.OPERATOR_ROLE();
         address operator = autoWithdrawalModule.getRoleMember(operatorRole, 0);
 
-        uint256 shortfallBefore = autoWithdrawalModule.pendingShortfall();
+        uint256 shortfallBefore = autoWithdrawalModule.liquidityShortfall();
 
         vm.prank(operator);
         autoWithdrawalModule.fundWithdrawals();
 
-        uint256 shortfallAfter = autoWithdrawalModule.pendingShortfall();
+        uint256 shortfallAfter = autoWithdrawalModule.liquidityShortfall();
         assertLe(shortfallAfter, shortfallBefore, "Shortfall should not increase");
     }
 }

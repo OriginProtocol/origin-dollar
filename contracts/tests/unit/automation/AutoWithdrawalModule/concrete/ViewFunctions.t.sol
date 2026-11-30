@@ -6,16 +6,19 @@ import {Unit_AutoWithdrawalModule_Shared_Test} from "tests/unit/automation/AutoW
 
 contract Unit_Concrete_AutoWithdrawalModule_ViewFunctions_Test is Unit_AutoWithdrawalModule_Shared_Test {
     //////////////////////////////////////////////////////
-    /// --- PENDING SHORTFALL
+    /// --- LIQUIDITY SHORTFALL
     //////////////////////////////////////////////////////
 
-    function test_pendingShortfall_returnsQueuedMinusClaimable() public {
+    function test_liquidityShortfall_subtractsExistingVaultCash() public {
         mockVault.setQueueMetadata(200e18, 50e18);
-        assertEq(autoWithdrawalModule.pendingShortfall(), 150e18);
+        assetToken.mint(address(mockVault), 80e18);
+        assertEq(autoWithdrawalModule.liquidityShortfall(), 120e18);
+        assertEq(mockVault.withdrawalQueueMetadata().claimable, 50e18);
     }
 
-    function test_pendingShortfall_returnsZeroWhenFullyFunded() public {
+    function test_liquidityShortfall_returnsZeroWhenFullyFunded() public {
         mockVault.setQueueMetadata(100e18, 100e18);
-        assertEq(autoWithdrawalModule.pendingShortfall(), 0);
+        assetToken.mint(address(mockVault), 100e18);
+        assertEq(autoWithdrawalModule.liquidityShortfall(), 0);
     }
 }

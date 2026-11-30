@@ -5,7 +5,8 @@ const { fundWithdrawals } = require("../autoWithdrawal");
 
 action({
   name: "otokenOusdAutoWithdrawal",
-  description: "Auto-process OUSD withdrawals via the AutoWithdrawalModule",
+  description:
+    "Fund OUSD withdrawals and replenish the configured Vault idle buffer",
   chains: [1],
   params: (t) => {
     t.addOptionalParam(

@@ -15,6 +15,7 @@ contract Unit_Concrete_AutoWithdrawalModule_FundWithdrawals_Test is Unit_AutoWit
     function test_fundWithdrawals_noopWhenShortfallIsZero() public {
         // queued == claimable => shortfall = 0
         mockVault.setQueueMetadata(100e18, 100e18);
+        assetToken.mint(address(mockVault), 100e18);
 
         vm.prank(operator);
         autoWithdrawalModule.fundWithdrawals();
@@ -92,6 +93,106 @@ contract Unit_Concrete_AutoWithdrawalModule_FundWithdrawals_Test is Unit_AutoWit
 
         // withdrawFromStrategy was never actually called on the vault since safe failed
         assertFalse(mockVault.withdrawFromStrategyCalled());
+    }
+
+    function test_fundWithdrawals_replenishesUsdcBufferWithoutQueuedWithdrawals() public {
+        _deployModule(6);
+        oToken.mint(josh, 5_655_120e18);
+        mockVault.setBuffer(address(oToken), 1e16);
+        mockStrategy.setNextBalance(100_000e6);
+
+        vm.prank(operator);
+        autoWithdrawalModule.fundWithdrawals();
+
+        assertEq(mockVault.lastWithdrawAmount(), 56_551_200_000);
+        assertEq(autoWithdrawalModule.liquidityShortfall(), 0);
+        assertEq(assetToken.balanceOf(address(mockVault)), autoWithdrawalModule.targetBuffer());
+
+        // Repeated runs must not withdraw more once the target is met.
+        mockStrategy.setNextBalance(0);
+        vm.prank(operator);
+        autoWithdrawalModule.fundWithdrawals();
+        assertEq(assetToken.balanceOf(address(mockVault)), autoWithdrawalModule.targetBuffer());
+    }
+
+    function test_fundWithdrawals_fundsQueueAndBufferExcludingClaimedWithdrawals() public {
+        _deployModule(6);
+        oToken.mint(josh, 5_000_000e18);
+        mockVault.setBuffer(address(oToken), 1e16);
+        mockVault.setQueueMetadata(200_000e6, 80_000e6);
+        mockVault.setClaimed(30_000e6);
+        assetToken.mint(address(mockVault), 70_000e6);
+        mockStrategy.setNextBalance(1_000_000e6);
+
+        vm.prank(operator);
+        autoWithdrawalModule.fundWithdrawals();
+
+        assertEq(mockVault.lastWithdrawAmount(), 150_000e6);
+        assertEq(mockVault.withdrawalQueueMetadata().claimable, 200_000e6);
+        assertEq(assetToken.balanceOf(address(mockVault)), 220_000e6);
+        assertEq(mockVault.withdrawalQueueMetadata().queued - mockVault.withdrawalQueueMetadata().claimable, 0);
+        assertEq(autoWithdrawalModule.liquidityShortfall(), 0);
+    }
+
+    function test_fundWithdrawals_usesExistingIdleBeforePullingForBuffer() public {
+        oToken.mint(josh, 10_000e18);
+        mockVault.setBuffer(address(oToken), 1e16);
+        mockVault.setQueueMetadata(200e18, 0);
+        assetToken.mint(address(mockVault), 250e18);
+        mockStrategy.setNextBalance(1000e18);
+
+        vm.prank(operator);
+        autoWithdrawalModule.fundWithdrawals();
+
+        assertEq(mockVault.lastWithdrawAmount(), 50e18);
+        assertEq(mockVault.withdrawalQueueMetadata().queued - mockVault.withdrawalQueueMetadata().claimable, 0);
+        assertEq(autoWithdrawalModule.liquidityShortfall(), 0);
+    }
+
+    function test_fundWithdrawals_doesNotWithdrawWhenAboveBuffer() public {
+        oToken.mint(josh, 10_000e18);
+        mockVault.setBuffer(address(oToken), 1e16);
+        assetToken.mint(address(mockVault), 101e18);
+
+        vm.prank(operator);
+        autoWithdrawalModule.fundWithdrawals();
+
+        assertFalse(mockVault.withdrawFromStrategyCalled());
+    }
+
+    function test_fundWithdrawals_partialLiquidityFundsQueueBeforeBuffer() public {
+        oToken.mint(josh, 10_000e18);
+        mockVault.setBuffer(address(oToken), 1e16);
+        mockVault.setQueueMetadata(200e18, 0);
+        mockStrategy.setNextBalance(150e18);
+
+        vm.expectEmit(true, false, false, true, address(autoWithdrawalModule));
+        emit IAutoWithdrawalModule.LiquidityWithdrawn(address(mockStrategy), 150e18, 150e18);
+        vm.prank(operator);
+        autoWithdrawalModule.fundWithdrawals();
+
+        assertEq(mockVault.withdrawalQueueMetadata().claimable, 150e18);
+        assertEq(mockVault.withdrawalQueueMetadata().queued - mockVault.withdrawalQueueMetadata().claimable, 50e18);
+        assertEq(autoWithdrawalModule.liquidityShortfall(), 150e18);
+    }
+
+    function test_fundWithdrawals_tracksBufferAndSupplyChanges() public {
+        oToken.mint(josh, 10_000e18);
+        mockVault.setBuffer(address(oToken), 1e16);
+        mockStrategy.setNextBalance(1000e18);
+        vm.prank(operator);
+        autoWithdrawalModule.fundWithdrawals();
+        assertEq(mockVault.lastWithdrawAmount(), 100e18);
+
+        oToken.mint(josh, 10_000e18);
+        mockVault.setBuffer(address(oToken), 2e16);
+        vm.prank(operator);
+        autoWithdrawalModule.fundWithdrawals();
+        assertEq(mockVault.lastWithdrawAmount(), 300e18);
+        assertEq(assetToken.balanceOf(address(mockVault)), 400e18);
+
+        mockVault.setBuffer(address(oToken), 0);
+        assertEq(autoWithdrawalModule.liquidityShortfall(), 0);
     }
 
     //////////////////////////////////////////////////////

@@ -25,6 +25,7 @@ abstract contract Unit_AutoWithdrawalModule_Shared_Test is Base {
     MockStrategy internal mockStrategy;
     IAutoWithdrawalModule internal autoWithdrawalModule;
     MockERC20 internal assetToken;
+    MockERC20 internal oToken;
     MockAutoWithdrawalVault internal mockVault;
 
     //////////////////////////////////////////////////////
@@ -43,10 +44,17 @@ abstract contract Unit_AutoWithdrawalModule_Shared_Test is Base {
         mockSafe = new MockSafeContract();
 
         // Deploy mock asset token
-        assetToken = new MockERC20("Mock Asset", "MASSET", 18);
+        _deployModule(18);
+    }
+
+    function _deployModule(uint8 decimals) internal {
+        assetToken = new MockERC20("Mock Asset", "MASSET", decimals);
 
         // Deploy mock vault with asset
         mockVault = new MockAutoWithdrawalVault(address(assetToken));
+
+        oToken = new MockERC20("Mock OToken", "MOT", 18);
+        mockVault.setBuffer(address(oToken), 0);
 
         // Deploy mock strategy
         mockStrategy = new MockStrategy();

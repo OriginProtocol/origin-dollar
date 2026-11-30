@@ -21,11 +21,13 @@ interface IAutoWithdrawalModule is IAbstractSafeModule {
 
     function asset() external view returns (address);
 
+    function targetBuffer() external view returns (uint256);
+
+    function liquidityShortfall() external view returns (uint256);
+
     function strategy() external view returns (address);
 
     function fundWithdrawals() external;
 
     function setStrategy(address _strategy) external;
-
-    function pendingShortfall() external view returns (uint256 shortfall);
 }

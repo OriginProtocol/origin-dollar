@@ -1,6 +1,6 @@
 const { formatUnits } = require("ethers/lib/utils");
 
-const { getContract, getContractAt } = require("./lib/contracts");
+const { getContractAt } = require("./lib/contracts");
 const { getSigner } = require("../utils/signers");
 const { logTxDetails } = require("../utils/txLogger");
 const { ethereumAddress } = require("../utils/regex");
@@ -16,7 +16,11 @@ async function resolveAutoWithdrawalModule(moduleAddress) {
     return await getContractAt("AutoWithdrawalModule", moduleAddress);
   }
 
-  return await getContract("AutoWithdrawalModule");
+  // Descriptors supply addresses; the curated ABI also includes buffer views.
+  const {
+    address,
+  } = require("../deployments/mainnet/AutoWithdrawalModule.json");
+  return await getContractAt("AutoWithdrawalModule", address);
 }
 
 async function fundWithdrawals({ gasLimit, module }) {
@@ -29,7 +33,8 @@ async function fundWithdrawals({ gasLimit, module }) {
   const assetDecimals = await asset.decimals();
   const assetSymbol = await asset.symbol();
   const strategy = await autoWithdrawalModule.strategy();
-  const shortfallBefore = await autoWithdrawalModule.pendingShortfall();
+  const shortfallBefore = await autoWithdrawalModule.liquidityShortfall();
+  const targetBuffer = await autoWithdrawalModule.targetBuffer();
 
   log(
     `Calling fundWithdrawals() on AutoWithdrawalModule ${autoWithdrawalModule.address} from ${signerAddress}`
@@ -38,10 +43,17 @@ async function fundWithdrawals({ gasLimit, module }) {
   console.log(`Strategy            : ${strategy}`);
   console.log(`Asset               : ${assetSymbol} (${assetAddress})`);
   console.log(
-    `Pending shortfall   : ${formatUnits(
+    `Liquidity shortfall : ${formatUnits(
       shortfallBefore,
       assetDecimals
     )} ${assetSymbol}, ${shortfallBefore} wei`
+  );
+
+  console.log(
+    `Target idle buffer  : ${formatUnits(
+      targetBuffer,
+      assetDecimals
+    )} ${assetSymbol}`
   );
 
   const txOptions = {};
@@ -58,7 +70,7 @@ async function fundWithdrawals({ gasLimit, module }) {
     .connect(signer)
     .fundWithdrawals(txOptions);
   const receipt = await logTxDetails(tx, "fundWithdrawals");
-  const shortfallAfter = await autoWithdrawalModule.pendingShortfall();
+  const shortfallAfter = await autoWithdrawalModule.liquidityShortfall();
 
   console.log(
     `Remaining shortfall : ${formatUnits(
