@@ -13,6 +13,12 @@ contract MockAutoWithdrawalVault {
     uint256 public vaultBuffer;
     VaultStorage.WithdrawalQueueMetadata internal _queueMetadata;
 
+    uint256 public availableLiquidity = type(uint256).max;
+
+    function setAvailableLiquidity(uint256 amount) external {
+        availableLiquidity = amount;
+    }
+
     bool public withdrawFromStrategyCalled;
     address public lastWithdrawStrategy;
     uint256 public lastWithdrawAmount;
@@ -48,6 +54,8 @@ contract MockAutoWithdrawalVault {
     }
 
     function withdrawFromStrategy(address _strategy, address[] calldata, uint256[] calldata _amounts) external {
+        require(_amounts[0] <= availableLiquidity, "Insufficient available liquidity");
+        availableLiquidity -= _amounts[0];
         withdrawFromStrategyCalled = true;
         lastWithdrawStrategy = _strategy;
         lastWithdrawAmount = _amounts[0];

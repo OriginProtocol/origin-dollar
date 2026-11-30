@@ -18,7 +18,7 @@ import { IStrategy } from "../interfaces/IStrategy.sol";
  *      1. Deploy this module
  *      2. Call `safe.enableModule(address(this))` to authorize it
  *
- *      An off-chain operator calls `fundWithdrawals()`
+ *      An off-chain operator calls `fundWithdrawals(includeBuffer)`
  *      periodically. The module:
  *        - First tries to satisfy the queue from idle vault funds
  *        - Withdraws the remaining queue shortfall plus any idle buffer deficit
@@ -99,29 +99,36 @@ contract AutoWithdrawalModule is AbstractSafeModule {
     // ──────────────────────────────────────────────────── Core automation ──
 
     /**
-     * @notice Fund the vault's withdrawal queue and idle buffer from the configured strategy.
+     * @notice Fund the vault's withdrawal queue and optionally its idle buffer.
      *         Called periodically by an off-chain operator.
      *
      * Steps:
      *   1. Ask the vault to absorb any idle asset it already holds.
-     *   2. Compute the combined queue and idle buffer deficit.
+     *   2. Compute the queue deficit, optionally including the idle buffer.
      *   3. Pull up to that amount from the strategy via the Safe.
      *
      * This function never reverts on "soft" failures (strategy underfunded,
      * Safe exec failure). It emits a descriptive event instead so off-chain
      * monitoring can alert the team without breaking the automation action.
      */
-    function fundWithdrawals() external onlyOperator {
+    /// @param includeBuffer Whether to replenish the idle buffer as well as the queue.
+    /// @return success True if no withdrawal is needed or the Safe withdrawal succeeds.
+    ///         False on a soft failure, allowing off-chain simulation to try queue-only funding.
+    function fundWithdrawals(bool includeBuffer)
+        external
+        onlyOperator
+        returns (bool success)
+    {
         // Step 1: Let the vault absorb any asset it already holds idle.
         // This is a permissionless call; no Safe exec needed.
         vault.addWithdrawalQueueLiquidity();
 
         // Step 2: Reserve all outstanding withdrawals, then target the idle buffer.
-        uint256 shortfall = liquidityShortfall();
+        uint256 shortfall = _liquidityShortfall(includeBuffer);
 
         if (shortfall == 0) {
-            // Queue and idle buffer are fully funded — nothing to do.
-            return;
+            // The selected target is fully funded — nothing to do.
+            return true;
         }
 
         // Step 3: Read available balance from the strategy.
@@ -138,7 +145,7 @@ contract AutoWithdrawalModule is AbstractSafeModule {
                 shortfall,
                 strategyBalance
             );
-            return;
+            return false;
         }
 
         // Step 4: Execute withdrawal via the Safe (which holds the Strategist role).
@@ -147,7 +154,7 @@ contract AutoWithdrawalModule is AbstractSafeModule {
         uint256[] memory amounts = new uint256[](1);
         amounts[0] = toWithdraw;
 
-        bool success = safeContract.execTransactionFromModule(
+        success = safeContract.execTransactionFromModule(
             address(vault),
             0,
             abi.encodeWithSelector(
@@ -161,10 +168,11 @@ contract AutoWithdrawalModule is AbstractSafeModule {
 
         if (!success) {
             emit WithdrawalFailed(strategy, toWithdraw);
-            return;
+            return false;
         }
 
-        emit LiquidityWithdrawn(strategy, toWithdraw, shortfall - toWithdraw);
+        emit LiquidityWithdrawn(strategy, toWithdraw, liquidityShortfall());
+        return true;
     }
 
     // ─────────────────────────────────────────────────────── Guardian controls ──
@@ -205,11 +213,19 @@ contract AutoWithdrawalModule is AbstractSafeModule {
      * @return Shortfall in base asset units.
      */
     function liquidityShortfall() public view returns (uint256) {
+        return _liquidityShortfall(true);
+    }
+
+    function _liquidityShortfall(bool includeBuffer)
+        internal
+        view
+        returns (uint256)
+    {
         VaultStorage.WithdrawalQueueMetadata memory meta = vault
             .withdrawalQueueMetadata();
         uint256 required = uint256(meta.queued) -
             uint256(meta.claimed) +
-            targetBuffer();
+            (includeBuffer ? targetBuffer() : 0);
         uint256 balance = IERC20Metadata(asset).balanceOf(address(vault));
         return required > balance ? required - balance : 0;
     }

@@ -56,7 +56,7 @@ contract Smoke_Concrete_AutoWithdrawalModule_Test is Smoke_AutoWithdrawalModule_
 
         bytes32 role = autoWithdrawalModule.OPERATOR_ROLE();
         vm.prank(autoWithdrawalModule.getRoleMember(role, 0));
-        autoWithdrawalModule.fundWithdrawals();
+        assertTrue(autoWithdrawalModule.fundWithdrawals(true));
 
         assertEq(autoWithdrawalModule.liquidityShortfall(), 0, "Queue and buffer must be funded");
         assertEq(vault.withdrawalQueueMetadata().claimable, vault.withdrawalQueueMetadata().queued);
@@ -71,7 +71,7 @@ contract Smoke_Concrete_AutoWithdrawalModule_Test is Smoke_AutoWithdrawalModule_
         uint256 shortfallBefore = autoWithdrawalModule.liquidityShortfall();
 
         vm.prank(operator);
-        autoWithdrawalModule.fundWithdrawals();
+        autoWithdrawalModule.fundWithdrawals(true);
 
         uint256 shortfallAfter = autoWithdrawalModule.liquidityShortfall();
         assertLe(shortfallAfter, shortfallBefore, "Shortfall should not increase");

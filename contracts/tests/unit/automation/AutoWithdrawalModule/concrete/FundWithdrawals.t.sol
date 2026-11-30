@@ -18,7 +18,7 @@ contract Unit_Concrete_AutoWithdrawalModule_FundWithdrawals_Test is Unit_AutoWit
         assetToken.mint(address(mockVault), 100e18);
 
         vm.prank(operator);
-        autoWithdrawalModule.fundWithdrawals();
+        autoWithdrawalModule.fundWithdrawals(true);
 
         // No withdrawal should have been attempted
         assertFalse(mockVault.withdrawFromStrategyCalled());
@@ -33,7 +33,7 @@ contract Unit_Concrete_AutoWithdrawalModule_FundWithdrawals_Test is Unit_AutoWit
         emit IAutoWithdrawalModule.InsufficientStrategyLiquidity(address(mockStrategy), 100e18, 0);
 
         vm.prank(operator);
-        autoWithdrawalModule.fundWithdrawals();
+        autoWithdrawalModule.fundWithdrawals(true);
 
         // No withdrawal should have been attempted
         assertFalse(mockVault.withdrawFromStrategyCalled());
@@ -50,7 +50,7 @@ contract Unit_Concrete_AutoWithdrawalModule_FundWithdrawals_Test is Unit_AutoWit
         emit IAutoWithdrawalModule.LiquidityWithdrawn(address(mockStrategy), shortfall, 0);
 
         vm.prank(operator);
-        autoWithdrawalModule.fundWithdrawals();
+        autoWithdrawalModule.fundWithdrawals(true);
 
         assertTrue(mockVault.withdrawFromStrategyCalled());
         assertEq(mockVault.lastWithdrawStrategy(), address(mockStrategy));
@@ -71,7 +71,7 @@ contract Unit_Concrete_AutoWithdrawalModule_FundWithdrawals_Test is Unit_AutoWit
         );
 
         vm.prank(operator);
-        autoWithdrawalModule.fundWithdrawals();
+        autoWithdrawalModule.fundWithdrawals(true);
 
         assertTrue(mockVault.withdrawFromStrategyCalled());
         assertEq(mockVault.lastWithdrawAmount(), strategyBalance);
@@ -89,7 +89,7 @@ contract Unit_Concrete_AutoWithdrawalModule_FundWithdrawals_Test is Unit_AutoWit
         emit IAutoWithdrawalModule.WithdrawalFailed(address(mockStrategy), shortfall);
 
         vm.prank(operator);
-        autoWithdrawalModule.fundWithdrawals();
+        autoWithdrawalModule.fundWithdrawals(true);
 
         // withdrawFromStrategy was never actually called on the vault since safe failed
         assertFalse(mockVault.withdrawFromStrategyCalled());
@@ -102,7 +102,7 @@ contract Unit_Concrete_AutoWithdrawalModule_FundWithdrawals_Test is Unit_AutoWit
         mockStrategy.setNextBalance(100_000e6);
 
         vm.prank(operator);
-        autoWithdrawalModule.fundWithdrawals();
+        autoWithdrawalModule.fundWithdrawals(true);
 
         assertEq(mockVault.lastWithdrawAmount(), 56_551_200_000);
         assertEq(autoWithdrawalModule.liquidityShortfall(), 0);
@@ -111,7 +111,7 @@ contract Unit_Concrete_AutoWithdrawalModule_FundWithdrawals_Test is Unit_AutoWit
         // Repeated runs must not withdraw more once the target is met.
         mockStrategy.setNextBalance(0);
         vm.prank(operator);
-        autoWithdrawalModule.fundWithdrawals();
+        autoWithdrawalModule.fundWithdrawals(true);
         assertEq(assetToken.balanceOf(address(mockVault)), autoWithdrawalModule.targetBuffer());
     }
 
@@ -125,7 +125,7 @@ contract Unit_Concrete_AutoWithdrawalModule_FundWithdrawals_Test is Unit_AutoWit
         mockStrategy.setNextBalance(1_000_000e6);
 
         vm.prank(operator);
-        autoWithdrawalModule.fundWithdrawals();
+        autoWithdrawalModule.fundWithdrawals(true);
 
         assertEq(mockVault.lastWithdrawAmount(), 150_000e6);
         assertEq(mockVault.withdrawalQueueMetadata().claimable, 200_000e6);
@@ -142,7 +142,7 @@ contract Unit_Concrete_AutoWithdrawalModule_FundWithdrawals_Test is Unit_AutoWit
         mockStrategy.setNextBalance(1000e18);
 
         vm.prank(operator);
-        autoWithdrawalModule.fundWithdrawals();
+        autoWithdrawalModule.fundWithdrawals(true);
 
         assertEq(mockVault.lastWithdrawAmount(), 50e18);
         assertEq(mockVault.withdrawalQueueMetadata().queued - mockVault.withdrawalQueueMetadata().claimable, 0);
@@ -155,7 +155,7 @@ contract Unit_Concrete_AutoWithdrawalModule_FundWithdrawals_Test is Unit_AutoWit
         assetToken.mint(address(mockVault), 101e18);
 
         vm.prank(operator);
-        autoWithdrawalModule.fundWithdrawals();
+        autoWithdrawalModule.fundWithdrawals(true);
 
         assertFalse(mockVault.withdrawFromStrategyCalled());
     }
@@ -169,7 +169,7 @@ contract Unit_Concrete_AutoWithdrawalModule_FundWithdrawals_Test is Unit_AutoWit
         vm.expectEmit(true, false, false, true, address(autoWithdrawalModule));
         emit IAutoWithdrawalModule.LiquidityWithdrawn(address(mockStrategy), 150e18, 150e18);
         vm.prank(operator);
-        autoWithdrawalModule.fundWithdrawals();
+        autoWithdrawalModule.fundWithdrawals(true);
 
         assertEq(mockVault.withdrawalQueueMetadata().claimable, 150e18);
         assertEq(mockVault.withdrawalQueueMetadata().queued - mockVault.withdrawalQueueMetadata().claimable, 50e18);
@@ -181,18 +181,66 @@ contract Unit_Concrete_AutoWithdrawalModule_FundWithdrawals_Test is Unit_AutoWit
         mockVault.setBuffer(address(oToken), 1e16);
         mockStrategy.setNextBalance(1000e18);
         vm.prank(operator);
-        autoWithdrawalModule.fundWithdrawals();
+        autoWithdrawalModule.fundWithdrawals(true);
         assertEq(mockVault.lastWithdrawAmount(), 100e18);
 
         oToken.mint(josh, 10_000e18);
         mockVault.setBuffer(address(oToken), 2e16);
         vm.prank(operator);
-        autoWithdrawalModule.fundWithdrawals();
+        autoWithdrawalModule.fundWithdrawals(true);
         assertEq(mockVault.lastWithdrawAmount(), 300e18);
         assertEq(assetToken.balanceOf(address(mockVault)), 400e18);
 
         mockVault.setBuffer(address(oToken), 0);
         assertEq(autoWithdrawalModule.liquidityShortfall(), 0);
+    }
+
+    function test_fundWithdrawals_queueOnlySucceedsWhenCombinedExceedsAvailableLiquidity() public {
+        _deployModule(6);
+        oToken.mint(josh, 56_000_000e18);
+        mockVault.setBuffer(address(oToken), 1e16);
+        mockVault.setQueueMetadata(50_000e6, 0);
+        mockStrategy.setNextBalance(1_000_000e6);
+        mockVault.setAvailableLiquidity(300_000e6);
+
+        vm.expectEmit(true, false, false, true, address(autoWithdrawalModule));
+        emit IAutoWithdrawalModule.WithdrawalFailed(address(mockStrategy), 610_000e6);
+        vm.prank(operator);
+        assertFalse(autoWithdrawalModule.fundWithdrawals(true));
+        assertFalse(mockVault.withdrawFromStrategyCalled());
+        assertEq(mockVault.withdrawalQueueMetadata().claimable, 0);
+
+        vm.expectEmit(true, false, false, true, address(autoWithdrawalModule));
+        emit IAutoWithdrawalModule.LiquidityWithdrawn(address(mockStrategy), 50_000e6, 560_000e6);
+        vm.prank(operator);
+        assertTrue(autoWithdrawalModule.fundWithdrawals(false));
+        assertEq(mockVault.lastWithdrawAmount(), 50_000e6);
+        assertEq(mockVault.withdrawalQueueMetadata().claimable, 50_000e6);
+        assertEq(autoWithdrawalModule.liquidityShortfall(), 560_000e6);
+    }
+
+    function test_fundWithdrawals_queueOnlyReturnsFalseWhenQueueExceedsAvailableLiquidity() public {
+        mockVault.setQueueMetadata(100e18, 0);
+        mockStrategy.setNextBalance(1000e18);
+        mockVault.setAvailableLiquidity(50e18);
+        vm.prank(operator);
+        assertFalse(autoWithdrawalModule.fundWithdrawals(false));
+        assertFalse(mockVault.withdrawFromStrategyCalled());
+        assertEq(mockVault.withdrawalQueueMetadata().claimable, 0);
+    }
+
+    function test_fundWithdrawals_queueOnlyUsesExistingCashAndExcludesClaimedWithdrawals() public {
+        oToken.mint(josh, 10_000e18);
+        mockVault.setBuffer(address(oToken), 1e16);
+        mockVault.setQueueMetadata(200e18, 80e18);
+        mockVault.setClaimed(30e18);
+        assetToken.mint(address(mockVault), 70e18);
+        mockStrategy.setNextBalance(1000e18);
+        vm.prank(operator);
+        assertTrue(autoWithdrawalModule.fundWithdrawals(false));
+        assertEq(mockVault.lastWithdrawAmount(), 100e18);
+        assertEq(mockVault.withdrawalQueueMetadata().claimable, 200e18);
+        assertEq(autoWithdrawalModule.liquidityShortfall(), 100e18);
     }
 
     //////////////////////////////////////////////////////
@@ -202,6 +250,6 @@ contract Unit_Concrete_AutoWithdrawalModule_FundWithdrawals_Test is Unit_AutoWit
     function test_fundWithdrawals_RevertWhen_notOperator() public {
         vm.expectRevert("Caller is not an operator");
         vm.prank(josh);
-        autoWithdrawalModule.fundWithdrawals();
+        autoWithdrawalModule.fundWithdrawals(true);
     }
 }

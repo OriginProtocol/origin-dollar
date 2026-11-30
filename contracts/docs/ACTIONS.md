@@ -39,15 +39,22 @@ Cron times are UTC. Enable state and operational caveats (e.g. "do not enable",
 
 ### OUSD withdrawal and idle buffer funding
 
-`otokenOusdAutoWithdrawal` calls `AutoWithdrawalModule.fundWithdrawals()`. The
-replacement module deployed by `016_AutoWithdrawalBuffer` reads the Vault's
+`otokenOusdAutoWithdrawal` calls
+`AutoWithdrawalModule.fundWithdrawals(includeBuffer)`. The replacement module deployed by `016_AutoWithdrawalBuffer` reads the Vault's
 `vaultBuffer` on each run and targets `OUSD.totalSupply() * vaultBuffer / 1e18`,
 scaled to USDC's six decimals with the same rounding as Vault allocation. It
 reserves USDC for **all queued, unclaimed withdrawals** before counting any idle
 buffer. Existing Vault cash is used first; the module withdraws only the deficit
 from its configured strategy, capped by the strategy's reported balance.
-Withdrawals take priority if strategy liquidity is insufficient. The action logs
-the target buffer and combined queue/buffer shortfall via `liquidityShortfall()`.
+Before broadcasting, the action simulates `fundWithdrawals(true)` with its signer
+and gas limit. If that reverts or returns `false`, it simulates
+`fundWithdrawals(false)` to fund only the withdrawal queue. Only the successful
+mode is submitted, as a single transaction; if both simulations fail, no
+transaction is sent. The module returns `false` for a failed Safe execution or an
+empty strategy, so a soft failure cannot be mistaken for a successful simulation.
+A successful partial withdrawal remains capped by the strategy's reported balance.
+The action logs the target buffer and combined queue/buffer shortfall via
+`liquidityShortfall()`.
 `LiquidityWithdrawn.remainingShortfall` now reports the combined deficit.
 
 A 1% buffer is `setVaultBuffer(10000000000000000)`, callable by the Vault's
@@ -55,7 +62,10 @@ Strategist or Governor. This percentage follows supply; it is not a fixed USDC
 amount. Replenishment occurs on the action's existing twice-daily schedule, so
 withdrawals can consume the buffer between runs. Strategy withdrawals may also
 fail when the strategy's reported balance exceeds immediately available liquidity;
-the module emits `WithdrawalFailed` and the action logs any remaining deficit.
+the module emits `WithdrawalFailed` and returns `false`. Simulation selects the
+queue-only fallback before sending a transaction. State can change between
+simulation and inclusion; an on-chain soft failure is still logged without a
+second transaction.
 
 Rollout requires a replacement module because the existing module is not
 upgradeable. Deployment `016_AutoWithdrawalBuffer` deploys the replacement with

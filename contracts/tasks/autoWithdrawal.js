@@ -37,7 +37,7 @@ async function fundWithdrawals({ gasLimit, module }) {
   const targetBuffer = await autoWithdrawalModule.targetBuffer();
 
   log(
-    `Calling fundWithdrawals() on AutoWithdrawalModule ${autoWithdrawalModule.address} from ${signerAddress}`
+    `Calling fundWithdrawals(includeBuffer) on AutoWithdrawalModule ${autoWithdrawalModule.address} from ${signerAddress}`
   );
   console.log(`Module              : ${autoWithdrawalModule.address}`);
   console.log(`Strategy            : ${strategy}`);
@@ -66,9 +66,34 @@ async function fundWithdrawals({ gasLimit, module }) {
     console.log(`Gas limit           : ${gasLimit}`);
   }
 
-  const tx = await autoWithdrawalModule
-    .connect(signer)
-    .fundWithdrawals(txOptions);
+  const moduleWithSigner = autoWithdrawalModule.connect(signer);
+  let includeBuffer;
+  for (const candidate of [true, false]) {
+    const mode = candidate ? "queue and buffer" : "queue only";
+    try {
+      const success = await moduleWithSigner.callStatic.fundWithdrawals(
+        candidate,
+        txOptions
+      );
+      if (success) {
+        includeBuffer = candidate;
+        console.log(`Funding mode        : ${mode}`);
+        break;
+      }
+      console.log(`Simulation failed   : ${mode} (withdrawal unavailable)`);
+    } catch (error) {
+      console.log(
+        `Simulation failed   : ${mode} (${error.reason || error.message})`
+      );
+    }
+  }
+
+  if (includeBuffer === undefined) {
+    console.log("Neither funding simulation succeeded; skipping transaction");
+    return;
+  }
+
+  const tx = await moduleWithSigner.fundWithdrawals(includeBuffer, txOptions);
   const receipt = await logTxDetails(tx, "fundWithdrawals");
   const shortfallAfter = await autoWithdrawalModule.liquidityShortfall();
 

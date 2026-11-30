@@ -14,6 +14,8 @@ describe("OUSD auto withdrawal action", () => {
   let lines;
   let resolutions;
   let calls;
+  let simulations;
+  let simulationResults;
   let task;
 
   beforeEach(() => {
@@ -21,6 +23,8 @@ describe("OUSD auto withdrawal action", () => {
     lines = [];
     resolutions = [];
     calls = [];
+    simulations = [];
+    simulationResults = [true];
     originalLog = console.log;
     console.log = (...args) => lines.push(args.join(" "));
     let reads = 0;
@@ -32,8 +36,16 @@ describe("OUSD auto withdrawal action", () => {
         utils.parseUnits(reads++ ? "0" : "50000", 6),
       targetBuffer: async () => utils.parseUnits("56551", 6),
       connect: () => module,
-      fundWithdrawals: async (options) => {
-        calls.push(options);
+      callStatic: {
+        fundWithdrawals: async (includeBuffer, options) => {
+          simulations.push({ includeBuffer, options });
+          const result = simulationResults.shift();
+          if (result instanceof Error) throw result;
+          return result;
+        },
+      },
+      fundWithdrawals: async (includeBuffer, options) => {
+        calls.push({ includeBuffer, options });
         return {};
       },
     };
@@ -80,7 +92,12 @@ describe("OUSD auto withdrawal action", () => {
       address: require("../../deployments/mainnet/AutoWithdrawalModule.json")
         .address,
     });
-    assert.deepEqual(calls, [{ gasLimit: 4000000 }]);
+    assert.deepEqual(simulations, [
+      { includeBuffer: true, options: { gasLimit: 4000000 } },
+    ]);
+    assert.deepEqual(calls, [
+      { includeBuffer: true, options: { gasLimit: 4000000 } },
+    ]);
     assert(
       lines.some((line) => line.includes("Target idle buffer  : 56551.0 USDC"))
     );
@@ -96,7 +113,7 @@ describe("OUSD auto withdrawal action", () => {
     const module = "0x0000000000000000000000000000000000000044";
     await task.fundWithdrawals({ module });
     assert.equal(resolutions[0].address, module);
-    assert.deepEqual(calls, [{}]);
+    assert.deepEqual(calls, [{ includeBuffer: true, options: {} }]);
   });
 
   it("rejects invalid module addresses before sending a transaction", async () => {
@@ -107,12 +124,66 @@ describe("OUSD auto withdrawal action", () => {
     assert.equal(calls.length, 0);
   });
 
+  for (const failure of [
+    false,
+    new Error("Insufficient available liquidity"),
+  ]) {
+    it(`falls back to one queue-only transaction when combined simulation ${
+      failure === false ? "returns false" : "reverts"
+    }`, async () => {
+      simulationResults = [failure, true];
+      await task.fundWithdrawals({ gasLimit: 4000000 });
+      assert.deepEqual(simulations, [
+        { includeBuffer: true, options: { gasLimit: 4000000 } },
+        { includeBuffer: false, options: { gasLimit: 4000000 } },
+      ]);
+      assert.deepEqual(calls, [
+        { includeBuffer: false, options: { gasLimit: 4000000 } },
+      ]);
+    });
+  }
+
+  for (const results of [
+    [false, false],
+    [new Error("combined failed"), new Error("queue failed")],
+    [false, new Error("queue failed")],
+  ]) {
+    it(`sends no transaction when both simulations fail (${results
+      .map((r) => (r === false ? "false" : "revert"))
+      .join(", ")})`, async () => {
+      simulationResults = results;
+      await task.fundWithdrawals({});
+      assert.deepEqual(
+        simulations.map((s) => s.includeBuffer),
+        [true, false]
+      );
+      assert.equal(calls.length, 0);
+      assert(lines.some((line) => line.includes("skipping transaction")));
+    });
+  }
+
+  it("does not try another transaction when broadcasting fails", async () => {
+    // A failed broadcast is not a simulation failure and must not trigger a second send.
+    const taskModule = await require("../lib/contracts").getContractAt(
+      "AutoWithdrawalModule",
+      "unused"
+    );
+    taskModule.fundWithdrawals = async () => {
+      calls.push(true);
+      throw new Error("broadcast failed");
+    };
+    await assert.rejects(task.fundWithdrawals({}), /broadcast failed/);
+    assert.equal(simulations.length, 1);
+    assert.equal(calls.length, 1);
+  });
+
   it("ships the buffer views and funding call in the curated ABI", () => {
     const abi = new utils.Interface(
       require("../../abi/AutoWithdrawalModule.json")
     );
     assert.equal(abi.getFunction("targetBuffer").stateMutability, "view");
     assert.equal(abi.getFunction("liquidityShortfall").stateMutability, "view");
-    assert.equal(abi.getFunction("fundWithdrawals").inputs.length, 0);
+    assert.equal(abi.getFunction("fundWithdrawals").inputs[0].type, "bool");
+    assert.equal(abi.getFunction("fundWithdrawals").outputs[0].type, "bool");
   });
 });

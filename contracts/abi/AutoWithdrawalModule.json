@@ -41,8 +41,20 @@
   {
     "type": "function",
     "name": "fundWithdrawals",
-    "inputs": [],
-    "outputs": [],
+    "inputs": [
+      {
+        "name": "includeBuffer",
+        "type": "bool",
+        "internalType": "bool"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "success",
+        "type": "bool",
+        "internalType": "bool"
+      }
+    ],
     "stateMutability": "nonpayable"
   },
   {

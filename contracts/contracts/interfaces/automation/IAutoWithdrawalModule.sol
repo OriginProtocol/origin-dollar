@@ -27,7 +27,9 @@ interface IAutoWithdrawalModule is IAbstractSafeModule {
 
     function strategy() external view returns (address);
 
-    function fundWithdrawals() external;
+    function fundWithdrawals(bool includeBuffer)
+        external
+        returns (bool success);
 
     function setStrategy(address _strategy) external;
 }
