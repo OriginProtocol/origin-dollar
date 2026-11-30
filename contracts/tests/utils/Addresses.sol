@@ -9,11 +9,42 @@ library CrossChain {
     address internal constant multichainStrategist = 0x4FF1b9D9ba8558F5EAfCec096318eA0d8b541971;
     address internal constant multichainBuybackOperator = 0xBB077E716A5f1F1B63ed5244eBFf5214E50fec8c;
     /// @dev Talos signer. Set as the vaults' `operatorAddr` (the permissioned rebase caller)
-    ///      on every chain by deploys mainnet/196, base/051 and sonic/030.
+    ///      on every chain by deploys mainnet/196 and base/051 (and sonic/030, since removed).
     address internal constant talosRelayer = 0x739212d5bAfE6AAC8Be49a60B7d003bD41DBf38b;
     address internal constant votemarket = 0x8c2c5A295450DDFf4CB360cA73FCCC12243D14D9;
     address internal constant CCTPTokenMessengerV2 = 0x28b5a0e9C621a5BadaA536219b3a228C8168cf5d;
     address internal constant CCTPMessageTransmitterV2 = 0x81D40F21F12A8F0E3252Bccb954D722d4c464B64;
+
+    /// @dev Per-receive destination gas limit on the Base -> Ethereum lane: the budget CCIP
+    ///      hands `RemoteWOTokenStrategy.receiveMessage`, so it must cover Remote's most
+    ///      expensive inbound handler end-to-end.
+    ///
+    ///      Worst case is WITHDRAW_CLAIM (~1.17M), measured at the OP-Stack metering floor
+    ///      (`block.basefee <= 1 gwei`, portal `prevBaseFee` at its 1 gwei minimum):
+    ///
+    ///        CCIP receive + _validateInbound + _deliver         ~50k
+    ///        IVault.claimWithdrawal (incl. _totalValue loop)    ~176k
+    ///        quoteFee -> ccipRouter.getFee                       ~48k
+    ///        IWETH9.withdraw (unwrap)                            ~15k
+    ///        L1StandardBridge.bridgeETHTo (metered burn)        ~623k
+    ///        _sendCCIPMessage -> getFee (second quote)           ~48k
+    ///        ccipRouter.ccipSend                                ~213k
+    ///
+    ///      2M leaves ~830k of headroom, which absorbs either ~9 further OETH-vault strategies
+    ///      at ~85k each in `claimWithdrawal`'s `_totalValue` loop, or a portal `prevBaseFee`
+    ///      up to ~2.7 gwei — not both. The lane's CCIP `maxPerMsgGasLimit` is 7,000,000
+    ///      (FeeQuoter 2.0.0 on Base for the Ethereum selector), so this is well inside the
+    ///      protocol cap.
+    ///
+    ///      Asserted by tests/fork/mainnet/strategies/RemoteWOTokenStrategy — keep the two in
+    ///      sync. Applied to the lane by `scripts/deploy/base/005_OETHbV3MasterImpl.s.sol`.
+    uint32 internal constant OETHB_V3_DEST_GAS_LIMIT_BASE_TO_MAINNET = 2_000_000;
+
+    /// @dev Ethereum -> Base lane. Master's inbound handlers are terminal (no outbound
+    ///      `_send`), and split delivery moves the expensive leg into a separate
+    ///      `processStoredMessage` transaction outside CCIP's cap, so 500k suffices.
+    ///      CCIP bills the declared limit whether used or not — do not raise without cause.
+    uint32 internal constant OETHB_V3_DEST_GAS_LIMIT_MAINNET_TO_BASE = 500_000;
 }
 
 library Mainnet {
@@ -25,6 +56,8 @@ library Mainnet {
     address internal constant USDC = 0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48;
     address internal constant USDT = 0xdAC17F958D2ee523a2206206994597C13D831ec7;
     address internal constant TUSD = 0x0000000000085d4780B73119b644AE5ecd22b376;
+    address internal constant USDe = 0x4c9EDD5852cd905f086C759E8383e09bff1E68B3;
+    address internal constant sUSDe = 0x9D39A5DE30e57443BfF2A8307A4256c8797A3497;
     address internal constant USDS = 0xdC035D45d973E3EC169d2276DDab16f1e407384F;
 
     // AAVE
@@ -64,6 +97,14 @@ library Mainnet {
     address internal constant veOGV = 0x0C4576Ca1c365868E162554AF8e385dc3e7C66D9;
     address internal constant RewardsSource = 0x7d82E86CF1496f9485a8ea04012afeb3C7489397;
     address internal constant OGNRewardsSource = 0x7609c88E5880e934dd3A75bCFef44E31b1Badb8b;
+    /// @dev CoW harvester for the OGN buyback: sells fee OTokens for OGN and pays
+    ///      OGNRewardsSource. Not to be confused with the strategy-reward CoW
+    ///      harvester at 0xD400341a..., which sells CRV/MORPHO for USDC.
+    address internal constant OGNCoWHarvester = 0x637C509383Ec7Da55C19a3Dbf3227C1Bb8A89151;
+    /// @dev Trustee of the OUSD and OETH vaults: splits protocol fees between the
+    ///      operations wallet and the OGN CoW harvester. Also the CCIP destination for
+    ///      the Base OETHb fees bridged by BaseFeeBridgeModule.
+    address internal constant FeeSplitter = 0xbbE561181D831e2a0fAd54C2c27F159a20B60464;
     address internal constant xOGN = 0x63898b3b6Ef3d39332082178656E9862bee45C57;
 
     // Uniswap
@@ -72,6 +113,23 @@ library Mainnet {
     address internal constant sushiswapRouter = 0xd9e1cE17f2641f24aE83637ab66a2cca9C378B9F;
     address internal constant uniswapV3Quoter = 0x61fFE014bA17989E743c5F6cB21bF9697530B21e;
     address internal constant uniswapUniversalRouter = 0xEf1c6E67703c7BD7107eed8303Fbe6EC2554BF6B;
+    address internal constant uniswapV4PoolManager = 0x000000000004444c5dc75cB358380D2e3dE08A90;
+    address internal constant uniswapV4PositionManager = 0xbD216513d74C8cf14cf4747E6AaA6420FF64ee9e;
+    address internal constant uniswapV4UniversalRouter = 0x66a9893cC07D91D95644AEDD05D03f95e1dBA8Af;
+    address internal constant permit2 = 0x000000000022D473030F116dDEE9F6B43aC78BA3;
+
+    // Safe (canonical v1.4.1 deployments)
+    address internal constant safeProxyFactory = 0x4e1DCf7AD4e460CfD30791CCC4F9c8a4f820ec67;
+    address internal constant safeSingleton = 0x41675C099F32341bf84BFc5382aF534df5C7461a;
+
+    // OUSD Uniswap v4 liquidity
+    /// @dev Safe (1-of-8) that owns the OUSD/USDe and OUSD/sUSDe v4 positions.
+    address internal constant ousdV4LiquiditySafe = 0x13eb66d8311599c57Dc02ac53b748AEC5AdaEB26;
+    /// @dev OUSD-only position on the hookless, fee-0 OUSD/USDe pool, ticks [0, 5].
+    uint256 internal constant ousdUsdeV4PositionId = 457273;
+    uint128 internal constant ousdUsdeV4PositionLiquidity = 80014000349982500743725934;
+    /// @dev OUSD-only position on the hookless, fee-0 OUSD/sUSDe pool, ticks [-2252, -2238].
+    uint256 internal constant ousdSusdeV4PositionId = 457274;
 
     // Chainlink feeds
     address internal constant chainlinkETH_USD = 0x5f4eC3Df9cbd43714FE2740f5E3616155c5b8419;
@@ -91,7 +149,14 @@ library Mainnet {
     address internal constant chainlinkcbETH_ETH = 0xF017fcB346A1885194689bA23Eff2fE6fA5C483b;
     address internal constant chainlinkBAL_ETH = 0xC1438AA3823A6Ba0C159CfA8D98dF5A994bA120b;
 
+    /// @dev CCIP chain selector for Ethereum mainnet.
+    uint64 internal constant CCIPChainSelector = 5009297550715157269;
+
     address internal constant ccipRouterMainnet = 0x80226fc0Ee2b096224EeAc085Bb9a8cba1146f7D;
+
+    /// @dev OP Stack L1StandardBridge for the Base rollup, deployed on Ethereum. Used by
+    ///      `SuperbridgeAdapter` for the canonical ETH leg of Ethereum -> Base transfers.
+    address internal constant BaseL1StandardBridge = 0x3154Cf16ccdb4C6d922629664174b904d80F2C35;
     address internal constant ccipWoethTokenPool = 0xdCa0A2341ed5438E06B9982243808A76B9ADD6d0;
 
     address internal constant WETH = 0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2;
@@ -235,6 +300,9 @@ library Mainnet {
 }
 
 library Base {
+    /// @dev CCIP chain selector for Base.
+    uint64 internal constant CCIPChainSelector = 15971525489660198786;
+
     address internal constant HarvesterProxy = 0x247872f58f2fF11f9E8f89C1C48e460CfF0c6b29;
     address internal constant BridgedWOETH = 0xD8724322f44E5c58D7A815F542036fb17DbbF839;
     address internal constant AERO = 0x940181a94A35A4569E4529A3CDfB74e38FD98631;
@@ -248,6 +316,9 @@ library Base {
     address internal constant WETH = 0x4200000000000000000000000000000000000006;
     address internal constant wethAeroPoolAddress = 0x80aBe24A3ef1fc593aC5Da960F232ca23B2069d0;
     address internal constant governor = 0x92A19381444A001d62cE67BaFF066fA1111d7202;
+    /// @dev 5/8 Multisig, holder of the vaults' `adminAddr`. The same Safe as the
+    ///      governor above; aliased rather than repeated so the two cannot drift.
+    address internal constant admin = governor;
     address internal constant strategist = 0x28bce2eE5775B652D92bB7c2891A89F036619703;
     address internal constant timelock = 0xf817cb3092179083c48c014688D98B72fB61464f;
     address internal constant multichainStrategist = 0x4FF1b9D9ba8558F5EAfCec096318eA0d8b541971;
@@ -274,6 +345,7 @@ library Base {
     address internal constant OETHBaseVaultProxy = 0x98a0CbeF61bD2D21435f433bE4CD42B56B38CC93;
     address internal constant OETHBaseProxy = 0xDBFeFD2e8460a6Ee4955A68582F85708BAEA60A3;
     address internal constant BridgedWOETHStrategyProxy = 0x80c864704DD06C3693ed5179190786EE38ACf835;
+    address internal constant OETHBaseOracleRouter = 0xbc80dA22601EAe8720ed8AB117EB88c92b97C75b;
     address internal constant CCIPRouter = 0x881e3A65B4d4a04dD529061dd0071cf975F58bCD;
     address internal constant MerklDistributor = 0x8BB4C975Ff3c250e0ceEA271728547f3802B36Fd;
     address internal constant USDC = 0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913;
@@ -281,129 +353,6 @@ library Base {
 
     // Crosschain
     address internal constant CrossChainRemoteStrategy = 0xB1d624fc40824683e2bFBEfd19eB208DbBE00866;
-}
-
-library Sonic {
-    address internal constant wS = 0x039e2fB66102314Ce7b64Ce5Ce3E5183bc94aD38;
-    address internal constant WETH = 0x309C92261178fA0CF748A855e90Ae73FDb79EBc7;
-    address internal constant SFC = 0xFC00FACE00000000000000000000000000000000;
-    address internal constant nodeDriver = 0xD100a01e00000000000000000000000000000001;
-    address internal constant nodeDriveAuth = 0xD100ae0000000000000000000000000000000000;
-    address internal constant validatorRegistrator = 0x531B8D5eD6db72A56cF1238D4cE478E7cB7f2825;
-    address internal constant admin = 0xAdDEA7933Db7d83855786EB43a238111C69B00b6;
-    address internal constant guardian = 0x63cdd3072F25664eeC6FAEFf6dAeB668Ea4de94a;
-    address internal constant timelock = 0x31a91336414d3B955E494E7d485a6B06b55FC8fB;
-
-    address internal constant OSonicProxy = 0xb1e25689D55734FD3ffFc939c4C3Eb52DFf8A794;
-    address internal constant WOSonicProxy = 0x9F0dF7799f6FDAd409300080cfF680f5A23df4b1;
-    address internal constant OSonicVaultProxy = 0xa3c0eCA00D2B76b4d1F170b0AB3FdeA16C180186;
-    address internal constant SonicStakingStrategy = 0x596B0401479f6DfE1cAF8c12838311FeE742B95c;
-    address internal constant SonicSwapXAMOStrategyProxy = 0xbE19cC5654e30dAF04AD3B5E06213D70F4e882eE;
-
-    // SwapX
-    address internal constant SWPx = 0xA04BC7140c26fc9BB1F36B1A604C7A5a88fb0E70;
-    address internal constant SwapXOwner = 0xAdB5A1518713095C39dBcA08Da6656af7249Dd20;
-    address internal constant SwapXVoter = 0xC1AE2779903cfB84CB9DEe5c03EcEAc32dc407F2;
-    address internal constant SwapXPairFactory = 0x05c1be79d3aC21Cc4B727eeD58C9B2fF757F5663;
-    address internal constant SwapXSWPxOSPool = 0x9Cb484FAD38D953bc79e2a39bBc93655256F0B16;
-    address internal constant SwapXTreasury = 0x896c3f0b63a8DAE60aFCE7Bca73356A9b611f3c8;
-
-    address internal constant SwapXOsUSDCe_pool = 0x84EA9fAfD41abAEc5a53248f79Fa05ADA0058a96;
-    address internal constant SwapXOsUSDCe_gaugeOS = 0x737938a25D811A3F324aC0257d75b5e88d0a6FC3;
-    address internal constant SwapXOsUSDCe_extBribeOS = 0x41688C9bb59ce191F6BB57c5829ac9D50A03E410;
-    address internal constant SwapXOsUSDCe_gaugeUSDC = 0xB660B984F80a89044Aa3841F1a1C78B2F596393f;
-    address internal constant SwapXOsUSDCe_extBribeUSDC = 0xBCF88f38865B7712da4DE0a8eFC286C601CAE5e7;
-
-    address internal constant SwapXOsGEMSx_pool = 0x9ac7F5961a452e9cD5Be5717bD2c3dF412D1c1a5;
-
-    address internal constant SwapXWSOS_pool = 0xcfE67b6c7B65c8d038e666b3241a161888B7f2b0;
-    address internal constant SwapXWSOS_gauge = 0x083D761B2A3e1fb5914FA61c6Bf11A93dcb60709;
-    address internal constant SwapXWSOS_fees = 0x9532392268eEd87959A1Cf346b14569c82b11090;
-
-    address internal constant SwapXOsUSDCeMultisigBooster = 0x4636269e7CDc253F6B0B210215C3601558FE80F6;
-    address internal constant SwapXOsGEMSxMultisigBooster = 0xE2c01Cc951E8322992673Fa2302054375636F7DE;
-
-    // Equalizer
-    address internal constant Equalizer_WsOs_pool = 0x99ff9d3E8B26Fea85a7a103D9e576EfdC38fB530;
-    address internal constant Equalizer_WsOs_extBribeOS = 0x2726Be050f22B9aFF2b582758aeEa504cDa6fA62;
-    address internal constant Equalizer_ThcOs_pool = 0xd6f5d565410c536e3e9C4FCf05560518C2C56440;
-    address internal constant Equalizer_ThcOs_extBribeOS = 0x9e566ce25A90A07125b7c697ca8f01bbC41Cb3B3;
-
-    // SwapX pools
-    address internal constant SwapX_OsSfrxUSD_pool = 0x9255F31eF9B35d085cED6fE29F9E077EB1f513C6;
-    address internal constant SwapX_OsSfrxUSD_gaugeOS = 0x99d8E114F1a6359c6048Ae5Cce163786c0Ce97DF;
-    address internal constant SwapX_OsSfrxUSD_extBribeOS = 0xb7A1a8AC3Cb1a40bbE73894c0b5e911d3a1ac075;
-    address internal constant SwapX_OsSfrxUSD_gaugeOther = 0x88d6c63f1EF23bDff2bD483831074dc23d8416d4;
-    address internal constant SwapX_OsSfrxUSD_extBribeOther = 0xD1ECb64C0C20F2500a259DF4d125d0e21Eaa24cD;
-
-    address internal constant SwapX_OsScUSD_pool = 0x370428430503B3b5970Ccaf530CbC71d02C3B61a;
-    address internal constant SwapX_OsScUSD_gaugeOS = 0x23bDc38a3bA72DE7B32A1bC01DFfB99Ce4CF8b2b;
-    address internal constant SwapX_OsScUSD_extBribeOS = 0xF22ea5dEE8FC4A12Dd4263448e2c1C2494c1E6f4;
-    address internal constant SwapX_OsScUSD_gaugeOther = 0x1FFCD52e4E452F35a92ED58CE94629E8d9DC09CF;
-    address internal constant SwapX_OsScUSD_extBribeOther = 0xBD365648bEbe932f8394F726D4A83FBd684E6b72;
-
-    address internal constant SwapX_OsSilo_pool = 0x2ab09e10F75965Ccc369C8B86071f351141Dc0a1;
-    address internal constant SwapX_OsSilo_gaugeOS = 0x016889e5E0F026c030D28321f3190A39206120AD;
-    address internal constant SwapX_OsSilo_extBribeOS = 0x91BF8dc9D93ed1aC1aFaD78bB9B48F04bDF01F36;
-    address internal constant SwapX_OsSilo_gaugeOther = 0x6e4e2e895223f62Cc53bA56128a58bC58D79BEa0;
-    address internal constant SwapX_OsSilo_extBribeOther = 0xe0fd09bae2A254e19fc75fCEC967a373E0b63909;
-
-    address internal constant SwapX_OsFiery_pool = 0xC3a185226d594B56d3e5cF52308d07FE972cA769;
-    address internal constant SwapX_OsFiery_gaugeOS = 0xBb3cFc4f69ecfaeb9fd4d263bD8549C8CCFd25d7;
-    address internal constant SwapX_OsFiery_extBribeOS = 0x5ee96bE5747867560D18F042991E045401601b01;
-
-    address internal constant SwapX_OsHedgy_pool = 0x1695D6BD8D8ADC8B87c6204bE34D34d19A3Fe1d6;
-    address internal constant SwapX_OsHedgy_yf_treasury = 0x4C884677427A975d1b99286E99188c82D71223C8;
-
-    address internal constant SwapX_OsMYRD_pool = 0x6228739b26f49AE9Cd953D82366934e209175E81;
-    address internal constant SwapX_OsMYRD_gaugeOS = 0xA9Bb2b8B92a546a53466B5E7d8D8f2F03032FB41;
-    address internal constant SwapX_OsMYRD_extBribeOS = 0x5599bfd59a9EE0E8b65aB2d2449F4bdf28c75edc;
-
-    address internal constant SwapX_OsBes_pool = 0x97fE831cC56da84321f404a300e2Be81b5bd668A;
-    address internal constant SwapX_OsBes_gaugeOS = 0x77546B40445d3eca6111944DFe902de0514A4F80;
-    address internal constant SwapX_OsBes_extBribeOS = 0x19582ff8ffD7695eE177061eb4AC3fCA520F3638;
-    address internal constant SwapX_OsBes_gaugeOther = 0xfBA3606310f3d492031176eC85DFbeD67F5799F2;
-    address internal constant SwapX_OsBes_extBribeOther = 0x298B8934bC89d19F89A1F8Eb620659E6678e3539;
-
-    address internal constant SwapX_OsBRNx_pool = 0x12dAb9825B85B07f8DdDe746066B7Ed6Bc4c06F8;
-    address internal constant SwapX_OsBRNx_gaugeOS = 0xBd896eB3503A2eC0f246B3C0B7D8D434F7c697Fc;
-    address internal constant SwapX_OsBRNx_extBribeOS = 0x0B2d62B1B025751249543d47765f55a66Dd526c7;
-    address internal constant SwapX_OsBRNx_gaugeOther = 0xaE519dE817775E394Fc854d966065a97Facfc934;
-    address internal constant SwapX_OsBRNx_extBribeOther = 0xC9FA26E55e92e1D9c63A6FDF9b91FaC794523203;
-
-    // Shadow
-    address internal constant Shadow_OsEco_pool = 0xFd0Cee796348Fd99AB792C471f4419b4c56cf6b8;
-    address internal constant Shadow_OsEco_yf_treasury = 0x4B9919603170c77936D8ec2C08b604844E861699;
-    address internal constant Shadow_SWETH_pool = 0xB6d9B069F6B96A507243d501d1a23b3fCCFC85d3;
-    address internal constant Shadow_SWETH_gaugeV2 = 0xF5C7598C953E49755576CDA6b2B2A9dAaf89a837;
-
-    // Merkl
-    address internal constant MerklWhale = 0xA9DdD91249DFdd450E81E1c56Ab60E1A62651701;
-
-    // Metropolis
-    address internal constant Metropolis_Voter = 0x03A9896A464C515d13f2679df337bF95bc891fdA;
-    address internal constant Metropolis_RewarderFactory = 0xd9db92613867FE0d290CE64Fe737E2F8B80CADc3;
-    address internal constant Metropolis_Pools_OsWOs = 0x3987a13D675c66570bC28c955685a9bcA2dCF26e;
-    address internal constant Metropolis_Pools_OsMoon = 0xc0aac9BB9fb72a77e3bc8beE46D3E227C84a54C0;
-    address internal constant Metropolis_OsWs_pool = 0x3987a13D675c66570bC28c955685a9bcA2dCF26e;
-
-    // Curve
-    address internal constant CRV = 0x5Af79133999f7908953E94b7A5CF367740Ebee35;
-    address internal constant WS_OS_pool = 0x7180F41A71f13FaC52d2CfB17911f5810c8B0BB9;
-    address internal constant WS_OS_gauge = 0x9CA6dE419e9fc7bAC876DE07F0f6Ec96331Ba207;
-    address internal constant childLiquidityGaugeFactory = 0xf3A431008396df8A8b2DF492C913706BDB0874ef;
-
-    address internal constant MerklDistributor = 0x8BB4C975Ff3c250e0ceEA271728547f3802B36Fd;
-}
-
-library Holesky {
-    address internal constant WETH = 0x94373a4919B3240D86eA41593D5eBa789FEF3848;
-    address internal constant beaconChainDepositContract = 0x4242424242424242424242424242424242424242;
-    address internal constant NativeStakingSSVStrategyProxy = 0xcf4a9e80Ddb173cc17128A361B98B9A140e3932E;
-    address internal constant OETHVaultProxy = 0x19d2bAaBA949eFfa163bFB9efB53ed8701aA5dD9;
-    address internal constant Governor = 0x1b94CA50D3Ad9f8368851F8526132272d1a5028C;
-    address internal constant validatorRegistrator = 0x3C6B0c7835a2E2E0A45889F64DcE4ee14c1D5CB4;
-    address internal constant Guardian = 0x3C6B0c7835a2E2E0A45889F64DcE4ee14c1D5CB4;
 }
 
 library Hoodi {

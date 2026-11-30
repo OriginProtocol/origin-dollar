@@ -1,37 +1,5 @@
 # Diagrams
 
-## Dripper
-
-Used by OUSD on Mainnet.
-
-### Hierarchy
-
-![Dripper Hierarchy](../../docs/DripperHierarchy.svg)
-
-### Squashed
-
-![Dripper Squashed](../../docs/DripperSquashed.svg)
-
-### Storage
-
-![Dripper Storage](../../docs/DripperStorage.svg)
-
-## Fixed Rate Dripper
-
-Used on Mainnet for OETH, Base and Sonic.
-
-### Hierarchy
-
-![Fixed Rate Dripper Hierarchy](../../docs/OETHFixedRateDripperHierarchy.svg)
-
-### Squashed
-
-![Fixed Rate Dripper Squashed](../../docs/OETHFixedRateDripperSquashed.svg)
-
-### Storage
-
-![Fixed Rate Dripper Storage](../../docs/OETHFixedRateDripperStorage.svg)
-
 ## OETH Simple Harvester
 
 Used on Mainnet for OETH.
@@ -47,17 +15,3 @@ Used on Mainnet for OETH.
 ### Storage
 
 ![OETH Simple Harvester Storage](../../docs/OETHHarvesterSimpleStorage.svg)
-
-## Sonic Harvester
-
-### Hierarchy
-
-![Sonic Harvester Hierarchy](../../docs/OSonicHarvesterHierarchy.svg)
-
-### Squashed
-
-![Sonic Harvester Squashed](../../docs/OSonicHarvesterSquashed.svg)
-
-### Storage
-
-![Sonic Harvester Storage](../../docs/OSonicHarvesterStorage.svg)

@@ -76,7 +76,8 @@ const PINS = {
     "79|24|rebasePerSecondTarget|uint64|8",
     "80|0|defaultStrategy|address|20",
     "81|0|operatorAddr|address|20",
-    "82|0|__gap|uint256[41]|1312",
+    "82|0|adminAddr|address|20",
+    "83|0|__gap|uint256[40]|1280",
     "123|0|_deprecated_wethAssetIndex|uint256|32",
   ],
 
@@ -195,11 +196,15 @@ describe("structural invariants", () => {
 describe("the reader refuses to pass vacuously", () => {
   test("an artifact with no storageLayout throws instead of reading zero rows", () => {
     // A targeted `forge build <path>` omits storageLayout even though
-    // foundry.toml sets extra_output. Observed on OSVault and OETHBaseVault.
+    // foundry.toml sets extra_output. Observed on OETHBaseVault.
     // Treating the missing key as an empty layout would silently disable every
     // pin above, so this must throw.
     assert.throws(
-      () => canonicalise({ abi: [] }, "contracts/vault/OSVault.sol:OSVault"),
+      () =>
+        canonicalise(
+          { abi: [] },
+          "contracts/vault/OETHBaseVault.sol:OETHBaseVault"
+        ),
       /built without a storageLayout/
     );
   });

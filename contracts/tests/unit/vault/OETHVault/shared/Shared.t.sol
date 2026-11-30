@@ -98,6 +98,7 @@ abstract contract Unit_OETHVault_Shared_Test is Base {
         vm.startPrank(governor);
         oethVault.unpauseCapital();
         oethVault.setStrategistAddr(strategist);
+        oethVault.setAdminAddr(guardian); // Admin multisig: the only unpauser
         oethVault.setMaxSupplyDiff(5e16); // 5%
         oethVault.setWithdrawalClaimDelay(DELAY_PERIOD);
         oethVault.setDripDuration(0); // Disable drip smoothing for instant rebase in tests
@@ -105,7 +106,7 @@ abstract contract Unit_OETHVault_Shared_Test is Base {
         vm.stopPrank();
     }
 
-    /// @dev Fund matt and josh with 100 OETH each (matching Hardhat fixture's 200 OETH total supply)
+    /// @dev Fund matt and josh with 100 OETH each (matching the legacy fixture's 200 OETH total supply)
     function _fundInitialUsers() internal {
         _mintOETH(matt, 100e18);
         _mintOETH(josh, 100e18);

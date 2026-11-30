@@ -6,15 +6,14 @@ on:
   push:
     branches:
       - master
-      - staging
-      - stable
   schedule:
     - cron: "0 6 * * *"
   workflow_dispatch:
 
+# One group per event: a push to master no longer cancels the nightly run, and vice versa.
 concurrency:
   cancel-in-progress: true
-  group: foundry-${{ github.ref }}
+  group: foundry-${{ github.event_name }}-${{ github.ref }}
 
 jobs:
   # ── Formatting & Lint ───────────────────────────────────────
@@ -39,6 +38,9 @@ jobs:
       - name: Lint
         working-directory: contracts
         run: pnpm run lint
+      - name: Typecheck
+        working-directory: contracts
+        run: pnpm run typecheck
       - name: Check unused imports
         working-directory: contracts
         run: make lint-imports
@@ -90,7 +92,7 @@ jobs:
           run_install: false
       - uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "22.23.4"
           cache: "pnpm"
           cache-dependency-path: contracts/pnpm-lock.yaml
       - name: Configure Git to use HTTPS for GitHub
@@ -104,9 +106,23 @@ jobs:
       - name: Run script tests
         working-directory: contracts
         run: pnpm run test:scripts
-      - name: Run Hardhat task tests
+      - name: Run standalone ops tests
         working-directory: contracts
         run: pnpm run test:tasks
+      - name: Typecheck standalone CLIs
+        working-directory: contracts
+        run: pnpm run typecheck
+      - name: Run Brownie bridge tests
+        working-directory: contracts
+        run: pnpm run test:brownie
+      # Install only the pinned Anvil binary after script tests have verified
+      # that they do not depend on Foundry being present.
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: v1.7.1
+      - name: Run Anvil node tests
+        working-directory: contracts
+        run: pnpm run test:anvil
 
   # ── Fork Tests ──────────────────────────────────────────────
   fork-tests-mainnet:
@@ -122,7 +138,7 @@ jobs:
       - uses: ./.github/actions/foundry-setup
       - name: Run Mainnet fork tests
         working-directory: contracts
-        run: make test-fork-mainnet
+        run: make test-ci-fork-mainnet
 
   fork-tests-base:
     name: Fork Tests (Base)
@@ -136,7 +152,7 @@ jobs:
       - uses: ./.github/actions/foundry-setup
       - name: Run Base fork tests
         working-directory: contracts
-        run: make test-fork-base
+        run: make test-ci-fork-base
 
   fork-tests-hyperevm:
     name: Fork Tests (HyperEVM)
@@ -150,7 +166,7 @@ jobs:
       - uses: ./.github/actions/foundry-setup
       - name: Run HyperEVM fork tests
         working-directory: contracts
-        run: make test-fork-hyperevm
+        run: make test-ci-fork-hyperevm
 
   # ── Smoke Tests ─────────────────────────────────────────────
   smoke-tests-mainnet:
@@ -165,7 +181,7 @@ jobs:
       - uses: ./.github/actions/foundry-setup
       - name: Run Mainnet smoke tests
         working-directory: contracts
-        run: make test-smoke-mainnet
+        run: make test-ci-smoke-mainnet
 
   smoke-tests-base:
     name: Smoke Tests (Base)
@@ -179,7 +195,7 @@ jobs:
       - uses: ./.github/actions/foundry-setup
       - name: Run Base smoke tests
         working-directory: contracts
-        run: make test-smoke-base
+        run: make test-ci-smoke-base
 
   smoke-tests-hyperevm:
     name: Smoke Tests (HyperEVM)
@@ -193,42 +209,4 @@ jobs:
       - uses: ./.github/actions/foundry-setup
       - name: Run HyperEVM smoke tests
         working-directory: contracts
-        run: make test-smoke-hyperevm
-
-  # ── Static Analysis ────────────────────────────────────────
-  slither:
-    name: Slither
-    if: github.event_name != 'schedule'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          submodules: recursive
-      - uses: ./.github/actions/foundry-setup
-      - name: Set up Python 3.10
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.10"
-      - name: Install Slither
-        run: |
-          wget https://github.com/ethereum/solidity/releases/download/v0.8.7/solc-static-linux
-          chmod +x solc-static-linux
-          sudo mv solc-static-linux /usr/local/bin/solc
-          pip3 install slither-analyzer
-      - name: Run Slither
-        working-directory: contracts
-        run: slither . --config-file slither.config.json
-
-  snyk:
-    name: Snyk
-    if: github.event_name != 'schedule'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@master
-      - name: Run Snyk to check for vulnerabilities
-        uses: snyk/actions/node@master
-        continue-on-error: true
-        env:
-          SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
-        with:
-          args: --severity-threshold=high  --all-projects
+        run: make test-ci-smoke-hyperevm

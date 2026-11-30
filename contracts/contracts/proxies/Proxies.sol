@@ -33,13 +33,6 @@ contract HarvesterProxy is InitializeGovernedUpgradeabilityProxy {
 }
 
 /**
- * @notice DripperProxy delegates calls to a Dripper implementation
- */
-contract DripperProxy is InitializeGovernedUpgradeabilityProxy {
-
-}
-
-/**
  * @notice OETHProxy delegates calls to nowhere for now
  */
 contract OETHProxy is InitializeGovernedUpgradeabilityProxy {
@@ -57,38 +50,6 @@ contract WOETHProxy is InitializeGovernedUpgradeabilityProxy {
  * @notice OETHVaultProxy delegates calls to a Vault implementation
  */
 contract OETHVaultProxy is InitializeGovernedUpgradeabilityProxy {
-
-}
-
-/**
- * @notice OETHMorphoAaveStrategyProxy delegates calls to a MorphoAaveStrategy implementation
- */
-contract OETHMorphoAaveStrategyProxy is InitializeGovernedUpgradeabilityProxy {
-
-}
-
-/**
- * @notice OETHBalancerMetaPoolrEthStrategyProxy delegates calls to a BalancerMetaPoolStrategy implementation
- */
-contract OETHBalancerMetaPoolrEthStrategyProxy is
-    InitializeGovernedUpgradeabilityProxy
-{
-
-}
-
-/**
- * @notice OETHBalancerMetaPoolwstEthStrategyProxy delegates calls to a BalancerMetaPoolStrategy implementation
- */
-contract OETHBalancerMetaPoolwstEthStrategyProxy is
-    InitializeGovernedUpgradeabilityProxy
-{
-
-}
-
-/**
- * @notice MakerDsrStrategyProxy delegates calls to a Generalized4626Strategy implementation
- */
-contract MakerDsrStrategyProxy is InitializeGovernedUpgradeabilityProxy {
 
 }
 
@@ -158,13 +119,6 @@ contract CompoundingStakingStrategyProxy is
  * @notice OUSDMorphoV2StrategyProxy delegates calls to a Generalized4626Strategy implementation
  */
 contract OUSDMorphoV2StrategyProxy is InitializeGovernedUpgradeabilityProxy {
-
-}
-
-/**
- * @notice Legacy Supernova AMO proxy
- */
-contract OETHSupernovaAMOProxy is InitializeGovernedUpgradeabilityProxy {
 
 }
 

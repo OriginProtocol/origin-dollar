@@ -1,31 +1,17 @@
 const {
-  subtask: baseSubtask,
   task: baseTask,
+  subtask: baseSubtask,
   types,
-} = require("hardhat/config");
+} = require("./lib/task-registry");
 const { env } = require("./env");
 const { execute, executeOnFork, proposal, governors } = require("./governance");
 const addresses = require("../utils/addresses");
-const { getNetworkName } = require("../utils/hardhat-helpers");
+const { getNetworkName } = require("./lib/network");
 const { signMessage } = require("./crypto");
 const { advanceBlocks } = require("./block");
 const { getSigner } = require("../utils/signers");
 const { snapMorpho } = require("../utils/morpho");
 const { snapAero } = require("./aero");
-const {
-  storeStorageLayoutForAllContracts,
-  assertStorageLayoutChangeSafe,
-  assertStorageLayoutChangeSafeForAll,
-  showStorageLayout,
-} = require("./storageSlots");
-const {
-  isAdjusterLocked,
-  fundCompAccountsWithEth,
-  claimOGN,
-  claimOUSD,
-  checkOUSDBalances,
-  supplyStakingContractWithOGN,
-} = require("./compensation");
 const {
   tokenAllowance,
   tokenBalance,
@@ -85,7 +71,6 @@ const {
   setRegistrator,
 } = require("./validatorCompound");
 const { tenderlySync, tenderlyUpload } = require("./tenderly");
-const { setDefaultValidator, snapSonicStaking } = require("../utils/sonic");
 const { deployForceEtherSender, forceSend } = require("./simulation");
 const {
   requestValidatorWithdraw,
@@ -106,7 +91,7 @@ const { claimMerklRewards } = require("./merkl");
 const {
   withTaskSignerContext,
   DEFAULT_KMS_RELAYER_ID,
-} = require("../utils/signersNoHardhat");
+} = require("../utils/signersStandalone");
 const { rebalancerTask } = require("./rebalancer");
 
 const log = require("../utils/logger")("tasks");
@@ -281,8 +266,7 @@ subtask("depositWETH", "Deposit ETH into WETH")
     const signer = await getSigner();
 
     const networkName = await getNetworkName();
-    const symbol = networkName == "sonic" ? "wS" : "WETH";
-    const wethAddress = addresses[networkName][symbol];
+    const wethAddress = addresses[networkName].WETH;
     const weth = await ethers.getContractAt("IWETH9", wethAddress);
 
     await depositWETH({ ...taskArgs, weth, signer });
@@ -561,53 +545,6 @@ subtask("governors", "Get list of governors for all contracts").setAction(
 task("governors").setAction(async (_, __, runSuper) => {
   return runSuper();
 });
-
-// Compensation tasks
-task("isAdjusterLocked", "Is adjuster on Compensation claims locked").setAction(
-  isAdjusterLocked
-);
-task(
-  "fundCompAccountsWithEth",
-  "Fund compensation accounts with minimal eth"
-).setAction(fundCompAccountsWithEth);
-task(
-  "claimOUSD",
-  "Claim the OUSD part of the compensation plan for all eligible users"
-).setAction(claimOUSD);
-task(
-  "checkOUSDBalances",
-  "Check ousd balances of contract and accounts"
-).setAction(checkOUSDBalances);
-task(
-  "supplyStakingWithOGN",
-  "Supplies a great amount of ogn to staking contract"
-).setAction(supplyStakingContractWithOGN);
-task(
-  "claimOGN",
-  "Claims the OGN part of the compensation plan for all eligible users"
-).setAction(claimOGN);
-
-// Storage slots
-task(
-  "saveStorageSlotLayout",
-  "Saves storage slot layout of all the current contracts in the code base to repo. Contract changes can use this file for future reference of storage layout for deployed contracts."
-).setAction(storeStorageLayoutForAllContracts);
-
-task(
-  "checkUpgradability",
-  "Checks storage slots of a contract to see if it is safe to upgrade it."
-)
-  .addParam("name", "Name of the contract.")
-  .setAction(assertStorageLayoutChangeSafe);
-
-task(
-  "checkUpgradabilityAll",
-  "Checks storage slot upgradability for all contracts"
-).setAction(assertStorageLayoutChangeSafeForAll);
-
-task("showStorageLayout", "Visually show the storage layout of the contract")
-  .addParam("name", "Name of the contract.")
-  .setAction(showStorageLayout);
 
 // Curve Pools
 subtask("curvePool", "Dumps the current state of a Curve pool")
@@ -1165,29 +1102,6 @@ subtask("mine", "Mines a number of blocks")
     await advanceBlocks(blocks);
   });
 task("mine").setAction(async (_, __, runSuper) => {
-  return runSuper();
-});
-
-// Sonic Staking Operations
-subtask(
-  "sonicDefaultValidator",
-  "Set the default validator for the Sonic Staking Strategy"
-)
-  .addParam("id", "Validator identifier. eg 18", undefined, types.int)
-  .setAction(setDefaultValidator);
-task("sonicDefaultValidator").setAction(async (_, __, runSuper) => {
-  return runSuper();
-});
-
-subtask("sonicStaking", "Snap of the Sonic Staking Strategy")
-  .addOptionalParam(
-    "block",
-    "Block number. (default: latest)",
-    undefined,
-    types.int
-  )
-  .setAction(snapSonicStaking);
-task("sonicStaking").setAction(async (_, __, runSuper) => {
   return runSuper();
 });
 

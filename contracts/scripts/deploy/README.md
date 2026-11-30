@@ -27,8 +27,7 @@ Foundry RPC aliases use these variables:
 | Arbitrum | `ARBITRUM_PROVIDER_URL` |
 | HyperEVM | `HYPEREVM_PROVIDER_URL` |
 
-Hardhat tooling still uses `PROVIDER_URL` for Ethereum. Set both
-`PROVIDER_URL` and `MAINNET_PROVIDER_URL` when using both toolchains.
+The ops CLI uses `MAINNET_PROVIDER_URL` for Ethereum.
 
 Real Foundry deployments also require `DEPLOYER_ADDRESS` and the encrypted
 `deployerKey` keystore:
@@ -47,7 +46,6 @@ Place scripts under the chain-specific directory:
 scripts/deploy/
 ├── mainnet/
 ├── base/
-├── sonic/
 └── hyperevm/
 ```
 
@@ -64,9 +62,7 @@ new address with `_recordDeployment("NAME", address)`, and resolve prior entries
 with `resolver.resolve("NAME")`.
 
 Mainnet governance proposals use GovernorSix. Base and HyperEVM proposals use
-their chain TimelockController. Sonic scripts currently apply fork-only
-governance effects explicitly in `_fork()`; follow the existing Sonic script
-pattern rather than copying a Mainnet proposal.
+their chain TimelockController.
 
 ## Build and test
 
@@ -120,9 +116,6 @@ For a local node:
 make deploy-local
 ```
 
-There is currently no `deploy-sonic` Make target. Add and review a target before
-attempting another Sonic Foundry deployment.
-
 ## After deployment
 
 A successful deployment updates:
@@ -139,7 +132,7 @@ deployment process.
 ### Talos compatibility check
 
 Talos does not resolve addresses from Foundry’s
-`build/deployments-<chainId>.json`. Actions use Hardhat deployment files,
+`build/deployments-<chainId>.json`. Actions use committed deployment descriptors,
 `utils/addresses.js`, and action-local address maps.
 
 For every Foundry deployment or upgrade:

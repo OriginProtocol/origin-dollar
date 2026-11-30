@@ -145,6 +145,11 @@ addresses.mainnet.chainlinkBAL_ETH =
   "0xC1438AA3823A6Ba0C159CfA8D98dF5A994bA120b";
 addresses.mainnet.ccipRouterMainnet =
   "0x80226fc0Ee2b096224EeAc085Bb9a8cba1146f7D";
+// CCIP chain selector for Ethereum mainnet (Chainlink CCIP directory).
+addresses.mainnet.CCIPChainSelector = "5009297550715157269";
+// OP Stack L1StandardBridge for the Base rollup, deployed on Ethereum.
+addresses.mainnet.BaseL1StandardBridge =
+  "0x3154Cf16ccdb4C6d922629664174b904d80F2C35";
 addresses.mainnet.ccipWoethTokenPool =
   "0xdCa0A2341ed5438E06B9982243808A76B9ADD6d0";
 
@@ -242,6 +247,7 @@ addresses.mainnet.Flipper = "0xcecaD69d7D4Ed6D52eFcFA028aF8732F27e08F70";
 addresses.mainnet.Morpho = "0x8888882f8f843896699869179fB6E4f7e3B58888";
 addresses.mainnet.MorphoLens = "0x930f1b46e1d081ec1524efd95752be3ece51ef67";
 addresses.mainnet.MorphoToken = "0x58D97B57BB95320F9a05dC918Aef65434969c2B2";
+addresses.mainnet.USDe = "0x4c9EDD5852cd905f086C759E8383e09bff1E68B3";
 addresses.mainnet.LegacyMorphoToken =
   "0x9994E35Db50125E0DF82e4c2dde62496CE330999";
 
@@ -393,7 +399,13 @@ addresses.mainnet.CampaignCreator =
 addresses.mainnet.MorphoOethUsdcMarket =
   "0xb8fef900b383db2dbbf4458c7f46acf5b140f26d603a6d1829963f241b82510e";
 
+// CoW harvester for strategy rewards (sells CRV/MORPHO for USDC).
 addresses.mainnet.CoWHarvester = "0xD400341aEfED0BC75176714cFdE82e8BDAA2D3b8";
+// CoW harvester for the OGN buyback (sells fee OTokens for OGN, paid to the
+// OGNRewardsSource). Distinct from CoWHarvester above -- different sell tokens,
+// different buy token, different receiver. Deployed by mainnet/189.
+addresses.mainnet.OGNCoWHarvester =
+  "0x637C509383Ec7Da55C19a3Dbf3227C1Bb8A89151";
 
 // Arbitrum One
 addresses.arbitrumOne = {};
@@ -424,6 +436,9 @@ addresses.base.WETH = "0x4200000000000000000000000000000000000006";
 addresses.base.wethAeroPoolAddress =
   "0x80aBe24A3ef1fc593aC5Da960F232ca23B2069d0";
 addresses.base.governor = "0x92A19381444A001d62cE67BaFF066fA1111d7202";
+// 5/8 Multisig. The same Safe as the governor above; aliased rather than
+// repeated so the two can never drift apart.
+addresses.base.admin = addresses.base.governor;
 // 2/8 Multisig
 addresses.base.strategist = "0x28bce2eE5775B652D92bB7c2891A89F036619703";
 addresses.base.timelock = "0xf817cb3092179083c48c014688D98B72fB61464f";
@@ -477,6 +492,8 @@ addresses.base.HydrexOETHb_WETH.gauge =
   "0x762aEFD13Ec33eb916f124E26336a148177eB093";
 
 addresses.base.CCIPRouter = "0x881e3A65B4d4a04dD529061dd0071cf975F58bCD";
+// CCIP chain selector for Base (Chainlink CCIP directory).
+addresses.base.CCIPChainSelector = "15971525489660198786";
 
 addresses.base.MerklDistributor = "0x8BB4C975Ff3c250e0ceEA271728547f3802B36Fd";
 
@@ -701,6 +718,20 @@ addresses.mainnet.CrossChainMasterStrategy =
   "0xB1d624fc40824683e2bFBEfd19eB208DbBE00866";
 addresses.mainnet.CrossChainHyperEVMMasterStrategy =
   "0xE0228DB13F8C4Eb00fD1e08e076b09eF5cD0EA1e";
+// OETHb V3 cross-chain wOETH strategy pair. CreateX: each contract has the same
+// address on Base and Ethereum. These are the PROXIES.
+addresses.base.OETHbV3MasterStrategy =
+  "0xa03360b3f6d902F1b3334c0adBd5C6995d3513fe";
+addresses.base.OETHbV3CCIPAdapter =
+  "0x03578bC4b5fB0cC0cA7A6AD05b06407ae6324a82";
+addresses.base.OETHbV3SuperbridgeAdapter =
+  "0x0F12256E27E658790C404C087C38ab4f34D53360";
+addresses.mainnet.OETHbV3RemoteStrategy =
+  "0xa03360b3f6d902F1b3334c0adBd5C6995d3513fe";
+addresses.mainnet.OETHbV3CCIPAdapter =
+  "0x03578bC4b5fB0cC0cA7A6AD05b06407ae6324a82";
+addresses.mainnet.OETHbV3SuperbridgeAdapter =
+  "0x0F12256E27E658790C404C087C38ab4f34D53360";
 // CCTP Circle Contract addresses: https://developers.circle.com/cctp/references/contract-addresses
 addresses.CCTPTokenMessengerV2 = "0x28b5a0e9c621a5badaa536219b3a228c8168cf5d";
 addresses.CCTPMessageTransmitterV2 =

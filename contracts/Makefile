@@ -12,7 +12,7 @@ DEPLOY_BASE     := --account deployerKey --sender $(DEPLOYER_ADDRESS) --broadcas
 DEPLOY_BUILD    := contracts/ scripts/deploy/
 
 # Rewrites deployments/<network>/<Name>.json for whatever the broadcast just
-# deployed, so Talos crons and the hardhat task CLI keep resolving live
+# deployed, so Talos crons and the standalone ops CLI keep resolving live
 # addresses. Deliberately NOT wired into deploy-local: that target also
 # broadcasts, but against a throwaway node.
 #
@@ -22,7 +22,7 @@ DEPLOY_BUILD    := contracts/ scripts/deploy/
 # the descriptor update and leave live crons pointing at the old contract — the
 # exact silent drift this step exists to prevent. A descriptor failure still
 # fails the target (`|| exit 1`); only forge's own exit code is deferred.
-DESCRIPTORS     := node scripts/create-hardhat-format-descriptors.js
+DESCRIPTORS     := node scripts/create-deployment-descriptors.js
 
 # Clearing the chain's broadcast dir first is what makes "a run file exists"
 # mean "this run deployed something". forge leaves the PREVIOUS run-latest.json
@@ -41,7 +41,7 @@ default:
 	$(MAKE) build
 
 install:
-	foundryup --version v1.8.1
+	foundryup --version v1.8.3
 	forge soldeer install
 	./install-deps.sh
 	pnpm i
@@ -125,6 +125,21 @@ test-smoke:
 test-smoke-%:
 	forge build contracts/ tests/smoke/$*/ scripts/ tests/mocks/
 	FOUNDRY_MATCH_PATH='tests/smoke/$*/**' $(MAKE) test-base
+
+# CI entry point for the fork and smoke suites: make test-ci-fork-mainnet, make test-ci-smoke-base...
+# Unless FORK_BLOCK_NUMBER_<CHAIN> is already set, every suite of the run forks the same block,
+# FORK_BLOCK_LAG blocks behind the head, so a reorg of the head cannot drop it mid-run. A failed
+# run is retried once: every nightly failure so far came from the RPC, not from the code.
+FORK_BLOCK_LAG ?= 20
+test-ci-%:
+	@chain=$$(echo "$*" | cut -d- -f2 | tr '[:lower:]' '[:upper:]'); \
+	rpc_var=$${chain}_PROVIDER_URL; block_var=FORK_BLOCK_NUMBER_$$chain; \
+	if [ -z "$${!block_var}" ]; then \
+		head=$$(cast block-number --rpc-url "$${!rpc_var:?$$rpc_var not set}") || exit 1; \
+		export $$block_var=$$((head - $(FORK_BLOCK_LAG))); \
+	fi; \
+	echo "$$block_var=$${!block_var}"; \
+	$(MAKE) test-$* || { echo "::warning title=test-ci-$*::first run failed, retrying once"; $(MAKE) test-$*; }
 
 # ╔══════════════════════════════════════════════════════════════════════════════╗
 # ║                                 COVERAGE                                     ║

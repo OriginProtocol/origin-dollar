@@ -1,5 +1,5 @@
 const { expect } = require("chai");
-const { resolveKmsRelayerId } = require("../../utils/signersNoHardhat");
+const { resolveKmsRelayerId } = require("../../utils/signersStandalone");
 
 describe("Dedicated Hoodi signer", () => {
   let previous;

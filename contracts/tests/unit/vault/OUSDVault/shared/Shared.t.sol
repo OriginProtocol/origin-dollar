@@ -100,6 +100,7 @@ abstract contract Unit_Shared_Test is Base {
         vm.startPrank(governor);
         ousdVault.unpauseCapital();
         ousdVault.setStrategistAddr(strategist);
+        ousdVault.setAdminAddr(guardian); // Admin multisig: the only unpauser
         ousdVault.setMaxSupplyDiff(5e16); // 5%
         ousdVault.setWithdrawalClaimDelay(DELAY_PERIOD);
         ousdVault.setDripDuration(0); // Disable drip smoothing for instant rebase in tests
@@ -107,7 +108,7 @@ abstract contract Unit_Shared_Test is Base {
         vm.stopPrank();
     }
 
-    /// @dev Fund matt and josh with 100 OUSD each (matching Hardhat fixture's 200 OUSD total supply)
+    /// @dev Fund matt and josh with 100 OUSD each (matching the legacy fixture's 200 OUSD total supply)
     function _fundInitialUsers() internal {
         _mintOUSD(matt, 100e6);
         _mintOUSD(josh, 100e6);
