@@ -1,2 +1,8 @@
 /contracts @sparrowDom @naddison36 @shahthepro @clement-ux
 /brownie @sparrowDom @naddison36 @shahthepro @clement-ux
+
+# Require maintainer review for workflows, local actions, and GitHub configuration.
+/.github/ @sparrowDom @naddison36 @shahthepro @clement-ux
+
+# Protect the ownership rules themselves.
+/CODEOWNERS @sparrowDom @naddison36 @shahthepro @clement-ux
