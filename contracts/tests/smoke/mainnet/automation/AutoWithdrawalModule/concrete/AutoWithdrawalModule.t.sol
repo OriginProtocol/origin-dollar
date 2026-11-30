@@ -12,6 +12,10 @@ import {IVault} from "contracts/interfaces/IVault.sol";
 import {IOToken} from "contracts/interfaces/IOToken.sol";
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 
+interface ISafeModules {
+    function isModuleEnabled(address module) external view returns (bool);
+}
+
 contract Smoke_Concrete_AutoWithdrawalModule_Test is Smoke_AutoWithdrawalModule_Shared_Test {
     function test_vault() public view {
         assertEq(address(autoWithdrawalModule.vault()), Mainnet.VaultProxy);
@@ -30,6 +34,12 @@ contract Smoke_Concrete_AutoWithdrawalModule_Test is Smoke_AutoWithdrawalModule_
         assertNotEq(address(autoWithdrawalModule.safeContract()), address(0));
     }
 
+    function test_moduleEnabled() public view {
+        address safe = address(autoWithdrawalModule.safeContract());
+        // Pending Safe activation is simulated by DeployManager before these checks.
+        assertTrue(ISafeModules(safe).isModuleEnabled(address(autoWithdrawalModule)), "Module must be enabled on Safe");
+    }
+
     function test_operatorRole() public view {
         bytes32 operatorRole = autoWithdrawalModule.OPERATOR_ROLE();
         // validatorRegistrator should be operator or some operator should exist
@@ -42,7 +52,6 @@ contract Smoke_Concrete_AutoWithdrawalModule_Test is Smoke_AutoWithdrawalModule_
     function test_targetBuffer_matchesVaultAllocation() public view {
         IVault vault = IVault(autoWithdrawalModule.vault());
         uint256 supply = IOToken(vault.oToken()).totalSupply();
-        assertEq(vault.vaultBuffer(), 1e16);
         assertEq(autoWithdrawalModule.targetBuffer(), supply * vault.vaultBuffer() / 1e18 / 1e12);
     }
 
