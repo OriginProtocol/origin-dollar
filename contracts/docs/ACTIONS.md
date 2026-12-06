@@ -137,13 +137,12 @@ The limit caps the transaction's EIP-1559 fee and any Talos replacement.
 A lower runner-wide Ethereum cap still applies. OGN rewards checks the limit
 before each module transaction and ends the run if gas exceeds the limit.
 
-`manageBribes` defaults to a 2 gwei cap on Ethereum. It accepts
-`--max-gas-price` in positive whole gwei and rechecks before each
-transaction. The cap applies to initial submissions and Talos replacements.
-
-Ethereum `manageMerklBribes` defaults to a 50 gwei cap and accepts
-`--max-gas-price` in positive whole gwei. The Merkl action on Base uses
-its normal chain fee settings.
+`manageBribes` defaults to a 2 gwei cap. Ethereum `manageMerklBribes` and
+`managePassThrough` both default to a 50 gwei cap. Each
+accepts `--max-gas-price` in positive whole gwei. Curve bribes and
+pass-through recheck before each transaction and stop the run if gas exceeds
+the cap. The cap applies to initial Ethereum transactions and Talos
+replacements. The Merkl action on Base uses its normal chain fee settings.
 
 ## System
 

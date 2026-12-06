@@ -4,7 +4,7 @@ const passThroughAbi = require("../abi/passThrough.json");
 const { logTxDetails } = require("../utils/txLogger");
 const log = require("../utils/logger")("utils:managePassThrough");
 
-async function transferTokens({ signer }) {
+async function transferTokens({ signer, getTxOverrides }) {
   const OUSD = addresses.mainnet.OUSDProxy;
   const OETH = addresses.mainnet.OETHProxy;
 
@@ -35,7 +35,12 @@ async function transferTokens({ signer }) {
         signer
       );
 
-      const tx = await passThrough.connect(signer).passThroughTokens([token]);
+      const txOverrides = getTxOverrides ? await getTxOverrides() : {};
+      if (!txOverrides) return;
+
+      const tx = await passThrough
+        .connect(signer)
+        .passThroughTokens([token], txOverrides);
       await logTxDetails(
         tx,
         `PassThrough at ${passThroughAddress} sent ${tokenName}`
