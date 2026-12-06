@@ -47,6 +47,12 @@ Cron times are UTC. Enable state and operational caveats (e.g. "do not enable",
 | `autoValidatorDeposits`    | mainnet | `14 1 * * *`     | Deposit WETH to under-funded validators (withdrawing from the strategy first if the Vault needs it) |
 | `autoValidatorWithdrawals` | mainnet | `24 1 * * *`     | Withdraw ETH from validators when the Vault needs WETH for user withdrawals                         |
 
+`snapBalances` and `verifyBalances` accept `--max-gas-price` in positive
+whole gwei (default `10`). They skip sending when the latest Ethereum base
+fee plus the suggested tip exceeds the limit. The limit caps the transaction's
+EIP-1559 fee and any Talos replacement. A lower runner-wide Ethereum cap still
+applies.
+
 ## Cross-chain
 
 | Action                            | Network  | Cron                    | Description                                                                                          |

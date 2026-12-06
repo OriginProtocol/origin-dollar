@@ -81,15 +81,15 @@ const getPendingDeposits = async (strategy, blockTag = "latest") => {
   return deposits;
 };
 
-async function snapBalances() {
-  const signer = await getSigner();
+async function snapBalances({ signer: taskSigner, txOverrides = {} } = {}) {
+  const signer = taskSigner || (await getSigner());
 
   // TODO check the slot of the first pending deposit is not zero
 
   const { strategy } = await resolveCompoundingStakingContract();
 
   log(`About to snap balances on ${strategy.address}`);
-  const tx = await strategy.connect(signer).snapBalances();
+  const tx = await strategy.connect(signer).snapBalances(txOverrides);
   await logTxDetails(tx, "snapBalances");
 
   const receipt = await tx.wait();
