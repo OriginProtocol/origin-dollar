@@ -1,7 +1,8 @@
 import { BigNumber, ethers } from "ethers";
 import { formatUnits } from "ethers/lib/utils";
-import { action } from "../lib/action";
+import { action, types } from "../lib/action";
 import { getContract, getContractAt } from "../lib/contracts";
+import { mainnetGasPriceOverrides } from "../lib/mainnetGasPrice";
 import { logTxDetails } from "../../utils/txLogger";
 
 // Vault proxy deployment name(s) per chain id. addWithdrawalQueueLiquidity is
@@ -57,7 +58,15 @@ action({
   description:
     "Call addWithdrawalQueueLiquidity on every OToken vault on the current network when it would add claimable liquidity",
   chains: Object.keys(VAULT_DEPLOYMENTS_BY_CHAIN_ID).map(Number),
-  run: async ({ signer, chainId, networkName, log }) => {
+  params: (t) => {
+    t.addOptionalParam(
+      "maxGasPrice",
+      "Maximum gas price in whole gwei, for Ethereum mainnet only",
+      20,
+      types.int
+    );
+  },
+  run: async ({ signer, chainId, networkName, log, args }) => {
     const deploymentNames = VAULT_DEPLOYMENTS_BY_CHAIN_ID[chainId];
 
     for (const deploymentName of deploymentNames) {
@@ -78,6 +87,12 @@ action({
         continue;
       }
 
+      const fees =
+        chainId === 1
+          ? await mainnetGasPriceOverrides(args.maxGasPrice, log)
+          : {};
+      if (!fees) return;
+
       log.info(
         `Calling addWithdrawalQueueLiquidity on ${deploymentName} at ${
           vault.address
@@ -85,7 +100,7 @@ action({
       );
       const tx = await vault
         .connect(signer)
-        .addWithdrawalQueueLiquidity({ gasLimit: 400000 });
+        .addWithdrawalQueueLiquidity({ ...fees, gasLimit: 400000 });
       await logTxDetails(tx, `addWithdrawalQueueLiquidity:${deploymentName}`);
     }
   },

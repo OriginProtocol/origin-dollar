@@ -19,15 +19,23 @@ async function resolveAutoWithdrawalModule(moduleAddress) {
   return await getContract("AutoWithdrawalModule");
 }
 
-async function fundWithdrawals({ gasLimit, module }) {
-  const signer = await getSigner();
-  const signerAddress = await signer.getAddress();
+async function fundWithdrawals({
+  gasLimit,
+  module,
+  signer: taskSigner,
+  getTxOverrides,
+}) {
+  const signer = taskSigner || (await getSigner());
   const autoWithdrawalModule = await resolveAutoWithdrawalModule(module);
+
+  const txOverrides = getTxOverrides ? await getTxOverrides() : {};
+  if (!txOverrides) return;
 
   const assetAddress = await autoWithdrawalModule.asset();
   const asset = await getContractAt("IBasicToken", assetAddress);
   const assetDecimals = await asset.decimals();
   const assetSymbol = await asset.symbol();
+  const signerAddress = await signer.getAddress();
   const strategy = await autoWithdrawalModule.strategy();
   const shortfallBefore = await autoWithdrawalModule.pendingShortfall();
 
@@ -44,7 +52,7 @@ async function fundWithdrawals({ gasLimit, module }) {
     )} ${assetSymbol}, ${shortfallBefore} wei`
   );
 
-  const txOptions = {};
+  const txOptions = { ...txOverrides };
   if (gasLimit !== undefined) {
     if (gasLimit <= 0) {
       throw new Error("Gas limit must be greater than zero");

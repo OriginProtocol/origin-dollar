@@ -23,6 +23,12 @@ Cron times are UTC. Enable state and operational caveats (e.g. "do not enable",
 | `otokenOusdOethRebase` | mainnet | `45 11,23 * * *` | Collect OETH and rebase OUSD on mainnet                                                                                                   |
 | `otokenOethbRebase`    | base    | `25 9,21 * * *`  | Rebase the OETHb vault on Base. Safe only while the OETHb V3 Master strategy is **not** the default strategy (its `depositAll` can revert inside `allocate`) |
 
+`otokenOusdRebase` defaults to a 5 gwei cap and `otokenOethRebase` defaults
+to 10 gwei. Both accept `--max-gas-price` in positive whole gwei and check
+the cap before allocating and again before rebasing. If gas rises above the
+cap after allocation, the run ends with the allocation already complete.
+The cap applies to initial Ethereum transactions and Talos replacements.
+
 ## OToken operations
 
 | Action                              | Network | Cron             | Description                                                                                         |
@@ -36,6 +42,13 @@ Cron times are UTC. Enable state and operational caveats (e.g. "do not enable",
 | `ousdV4Rebalance`                   | mainnet | `7,37 * * * *`   | Keep the OUSD/USDe Uniswap v4 positions one-sided via UniswapV4RebalanceModule (see below)          |
 | `ousdSusdeV4Rebalance`              | mainnet | `22,52 * * * *`  | Keep the OUSD/sUSDe v4 position just above the sUSDe NAV (UniswapV4ERC4626RebalanceModule, below)   |
 | `ousdUsdeV4Rebalance`               | mainnet | `*/2 * * * *`    | Keep the OUSD/USDe v4 position on one tick above the KyberSwap bid (UniswapV4LiquidityModule, below) |
+
+`otokenOusdAutoWithdrawal` and the Ethereum mainnet run of
+`otokenAddWithdrawalQueueLiquidity` default to 20 gwei. Both accept
+`--max-gas-price` in positive whole gwei.
+The queue action checks the gas-price cap for each Ethereum
+vault transaction. Its Base, Sonic and Plume runs use their normal chain fee
+settings.
 
 ## Native staking (Ethereum validators)
 
@@ -114,7 +127,7 @@ the pair; `processStoredMessage` is the only permissionless step.
 | `setXOGNRewardRate`         | mainnet     | `20 1 * * 2`     | Set the xOGN reward rate from measured OGN buybacks, via SetXOGNRewardRateModule                 |
 | `bridgeBaseFees`            | base        | `45 10 * * *`    | Redeem the Base fee Safe's OETHb fees for WETH (weekly) and bridge them to the Ethereum FeeSplitter |
 
-`feeSplitterDistribute` and `ognClaimAndForwardRewards` accept
+`harvest`, `feeSplitterDistribute` and `ognClaimAndForwardRewards` accept
 `--max-gas-price` in positive whole gwei (default `2`). They skip sending
 when the latest Ethereum base fee plus the suggested tip exceeds the limit.
 The limit caps the transaction's EIP-1559 fee and any Talos replacement.

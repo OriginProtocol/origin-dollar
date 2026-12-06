@@ -25,6 +25,7 @@
 | `utils/logger` | 6 | eth, sonic, hyper, base, arb, plume |
 | `tasks/lib/contracts` | 5 | eth, sonic, hyper, base, plume |
 | `utils/txLogger` | 5 | eth, sonic, hyper, base, plume |
+| `tasks/lib/mainnetGasPrice` | 4 | eth, sonic, base, plume |
 | `utils/addresses` | 4 | eth, hyper, base, arb |
 | `tasks/lib/signer` | 3 | eth, base, arb |
 | `utils/cctp` | 3 | eth, hyper, base |
@@ -41,7 +42,6 @@
 | `tasks/lib/cowHarvest` | 1 | eth |
 | `tasks/lib/deployments` | 1 | eth |
 | `tasks/lib/logs` | 1 | eth |
-| `tasks/lib/mainnetGasPrice` | 1 | eth |
 | `tasks/lib/v4BidPricing` | 1 | eth |
 | `tasks/lib/v4Liquidity` | 1 | eth |
 | `tasks/lib/v4TickMath` | 1 | eth |
