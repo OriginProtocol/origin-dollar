@@ -141,6 +141,10 @@ before each module transaction and ends the run if gas exceeds the limit.
 `--max-gas-price` in positive whole gwei and rechecks before each
 transaction. The cap applies to initial submissions and Talos replacements.
 
+Ethereum `manageMerklBribes` defaults to a 50 gwei cap and accepts
+`--max-gas-price` in positive whole gwei. The Merkl action on Base uses
+its normal chain fee settings.
+
 ## System
 
 | Action         | Network | Cron          | Description                                                                                                      |
