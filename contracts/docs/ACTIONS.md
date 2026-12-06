@@ -103,7 +103,9 @@ the pair; `processStoredMessage` is the only permissionless step.
 
 - `oethbV3BalanceReport` skips (no tx) while Master has an operation in flight,
   since Master would drop the report, and when both sides are 0. A nonce
-  mismatch with Master idle fails the run. When Remote's pool covers fewer than
+  mismatch with Master idle fails the run. Its initial Ethereum transactions
+  and Talos replacements have a 2 gwei default cap, configurable with
+  `--max-gas-price` in positive whole gwei. When Remote's pool covers fewer than
   10 sends it attaches enough ETH for 40, capped at 0.02 ETH per run. The
   daily 00:15 run lands on Base about 15 minutes later, so the 09:25 and 21:25
   `otokenOethbRebase` runs see a number 9h and 21h old. Remote grows about
