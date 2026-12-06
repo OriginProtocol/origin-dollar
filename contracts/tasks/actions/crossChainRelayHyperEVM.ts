@@ -3,6 +3,7 @@ import { configuration } from "../../utils/cctp";
 import { keyValueStoreLocalClient } from "../../utils/localKeyValueStore";
 import { processCctpBridgeTransactions } from "../crossChain";
 import { action, types } from "../lib/action";
+import { mainnetGasPriceOverrides } from "../lib/mainnetGasPrice";
 import { CHAIN_NAMES } from "../lib/network";
 
 action({
@@ -10,6 +11,12 @@ action({
   description: "Relay CCTP bridge transactions between mainnet and HyperEVM",
   chains: [1, 999],
   params: (t) => {
+    t.addOptionalParam(
+      "maxGasPrice",
+      "Maximum gas price in whole gwei, for Ethereum mainnet only",
+      10,
+      types.int
+    );
     t.addOptionalParam(
       "txHash",
       "Source-chain tx hash to relay. When set, skips the recent-events scan and relays only this transaction's message(s). Must be run on the destination chain.",
@@ -56,6 +63,10 @@ action({
     await processCctpBridgeTransactions({
       txHash: args.txHash,
       destinationChainSigner: signer,
+      getTxOverrides:
+        chainId === 1
+          ? () => mainnetGasPriceOverrides(args.maxGasPrice, log)
+          : undefined,
       sourceChainProvider: sourceProvider,
       store,
       networkName,

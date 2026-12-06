@@ -24,8 +24,8 @@
 | `tasks/lib/network` | 6 | eth, sonic, hyper, base, arb, plume |
 | `utils/logger` | 6 | eth, sonic, hyper, base, arb, plume |
 | `tasks/lib/contracts` | 5 | eth, sonic, hyper, base, plume |
+| `tasks/lib/mainnetGasPrice` | 5 | eth, sonic, hyper, base, plume |
 | `utils/txLogger` | 5 | eth, sonic, hyper, base, plume |
-| `tasks/lib/mainnetGasPrice` | 4 | eth, sonic, base, plume |
 | `utils/addresses` | 4 | eth, hyper, base, arb |
 | `tasks/lib/signer` | 3 | eth, base, arb |
 | `utils/cctp` | 3 | eth, hyper, base |

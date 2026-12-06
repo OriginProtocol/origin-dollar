@@ -77,14 +77,14 @@ applies.
 | `crossChainBalanceUpdateHyperevm` | hyperevm | `50 7,15,23 * * *`      | Send a cross-chain balance update from HyperEVM                                                      |
 | `relayCCTPMessage`                | base     | `27 2,8,14,20 * * *`    | Fetch CCTP-attested messages via the Circle Gateway API and relay to the integrator (mainnet → Base) |
 | `relayCCTPMessage`                | mainnet  | `43 4,10,16,22 * * *`   | As above (Base → mainnet)                                                                            |
-| `crossChainRelayHyperEVM`         | hyperevm | `17 1,6,11,16,21 * * *` | Relay CCTP bridge transactions between mainnet and HyperEVM (HyperEVM → mainnet)                     |
-| `crossChainRelayHyperEVM`         | mainnet  | `7 3,8,13,18,23 * * *`  | As above (mainnet → HyperEVM)                                                                        |
+| `crossChainRelayHyperEVM`         | hyperevm | `17 1,6,11,16,21 * * *` | Relay CCTP bridge transactions between mainnet and HyperEVM (mainnet → HyperEVM)                     |
+| `crossChainRelayHyperEVM`         | mainnet  | `7 3,8,13,18,23 * * *`  | As above (HyperEVM → mainnet)                                                                        |
 
-The relay from Base to Ethereum mainnet defaults to a 10 gwei cap.
-`relayCCTPMessage` accepts `--max-gas-price` in positive whole gwei for
-mainnet submissions and replacements. If gas exceeds the cap, the run
-stops and leaves unsent messages unprocessed so they can be retried.
-Relays to Base use their normal chain fee settings.
+Relays from Base and HyperEVM to Ethereum mainnet default to a 10 gwei cap.
+Both actions accept `--max-gas-price` in positive whole gwei for mainnet
+submissions and replacements. If gas exceeds the cap, the run stops and
+leaves unsent messages unprocessed so they can be retried. Relays to Base
+and HyperEVM use their normal chain fee settings.
 
 ## superOETHb V3 cross-chain (wOETH)
 
