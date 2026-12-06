@@ -41,6 +41,7 @@
 | `tasks/lib/cowHarvest` | 1 | eth |
 | `tasks/lib/deployments` | 1 | eth |
 | `tasks/lib/logs` | 1 | eth |
+| `tasks/lib/mainnetGasPrice` | 1 | eth |
 | `tasks/lib/v4BidPricing` | 1 | eth |
 | `tasks/lib/v4Liquidity` | 1 | eth |
 | `tasks/lib/v4TickMath` | 1 | eth |

@@ -108,6 +108,13 @@ the pair; `processStoredMessage` is the only permissionless step.
 | `setXOGNRewardRate`         | mainnet     | `20 1 * * 2`     | Set the xOGN reward rate from measured OGN buybacks, via SetXOGNRewardRateModule                 |
 | `bridgeBaseFees`            | base        | `45 10 * * *`    | Redeem the Base fee Safe's OETHb fees for WETH (weekly) and bridge them to the Ethereum FeeSplitter |
 
+`feeSplitterDistribute` and `ognClaimAndForwardRewards` accept
+`--max-gas-price` in positive whole gwei (default `2`). They skip sending
+when the latest Ethereum base fee plus the suggested tip exceeds the limit.
+The limit caps the transaction's EIP-1559 fee and any Talos replacement.
+A lower runner-wide Ethereum cap still applies. OGN rewards checks the limit
+before each module transaction and ends the run if gas exceeds the limit.
+
 ## System
 
 | Action         | Network | Cron          | Description                                                                                                      |
