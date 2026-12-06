@@ -23,7 +23,7 @@ Cron times are UTC. Enable state and operational caveats (e.g. "do not enable",
 | `otokenOusdOethRebase` | mainnet | `45 11,23 * * *` | Collect OETH and rebase OUSD on mainnet                                                                                                   |
 | `otokenOethbRebase`    | base    | `25 9,21 * * *`  | Rebase the OETHb vault on Base. Safe only while the OETHb V3 Master strategy is **not** the default strategy (its `depositAll` can revert inside `allocate`) |
 
-`otokenOusdRebase` defaults to a 5 gwei cap and `otokenOethRebase` defaults
+`otokenOusdRebase` defaults to a 3 gwei cap and `otokenOethRebase` defaults
 to 10 gwei. Both accept `--max-gas-price` in positive whole gwei and check
 the cap before allocating and again before rebasing. If gas rises above the
 cap after allocation, the run ends with the allocation already complete.
@@ -44,7 +44,7 @@ The cap applies to initial Ethereum transactions and Talos replacements.
 | `ousdUsdeV4Rebalance`               | mainnet | `*/2 * * * *`    | Keep the OUSD/USDe v4 position on one tick above the KyberSwap bid (UniswapV4LiquidityModule, below) |
 
 `otokenOusdAutoWithdrawal` and the Ethereum mainnet run of
-`otokenAddWithdrawalQueueLiquidity` default to 20 gwei. Both accept
+`otokenAddWithdrawalQueueLiquidity` default to 50 gwei. Both accept
 `--max-gas-price` in positive whole gwei. OUSD auto withdrawal skips sending
 when the pending shortfall is zero.
 The queue action reads queue balances and vault assets at the same block. If
@@ -63,11 +63,11 @@ settings.
 | `autoValidatorDeposits`    | mainnet | `14 1 * * *`     | Deposit WETH to under-funded validators (withdrawing from the strategy first if the Vault needs it) |
 | `autoValidatorWithdrawals` | mainnet | `24 1 * * *`     | Withdraw ETH from validators when the Vault needs WETH for user withdrawals                         |
 
-`snapBalances` and `verifyBalances` accept `--max-gas-price` in positive
-whole gwei (default `10`). They skip sending when the latest Ethereum base
-fee plus the suggested tip exceeds the limit. The limit caps the transaction's
-EIP-1559 fee and any Talos replacement. A lower runner-wide Ethereum cap still
-applies.
+`snapBalances` defaults to a 20 gwei cap and `verifyBalances` defaults to
+5 gwei. Both accept `--max-gas-price` in positive whole gwei. They skip
+sending when the latest Ethereum base fee plus the suggested tip exceeds
+the limit. The limit caps the transaction's EIP-1559 fee and any Talos
+replacement. A lower runner-wide Ethereum cap still applies.
 
 ## Cross-chain
 
