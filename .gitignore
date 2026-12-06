@@ -27,6 +27,7 @@
 !contracts/migrations/*.sql
 *.sqlite
 *.html
+logs
 
 # OS generated files #
 ######################
