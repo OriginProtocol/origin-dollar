@@ -43,8 +43,8 @@ The cap applies to initial Ethereum transactions and Talos replacements.
 | `ousdSusdeV4Rebalance`              | mainnet | `22,52 * * * *`  | Keep the OUSD/sUSDe v4 position just above the sUSDe NAV (UniswapV4ERC4626RebalanceModule, below)   |
 | `ousdUsdeV4Rebalance`               | mainnet | `*/2 * * * *`    | Keep the OUSD/USDe v4 position on one tick above the KyberSwap bid (UniswapV4LiquidityModule, below) |
 
-`otokenOusdAutoWithdrawal` and the Ethereum mainnet run of
-`otokenAddWithdrawalQueueLiquidity` default to 50 gwei. Both accept
+`otokenOusdAutoWithdrawal` defaults to 2 gwei. The Ethereum mainnet run of
+`otokenAddWithdrawalQueueLiquidity` defaults to 10 gwei. Both accept
 `--max-gas-price` in positive whole gwei. OUSD auto withdrawal skips sending
 when the pending shortfall is zero.
 The queue action reads queue balances and vault assets at the same block. If
@@ -63,7 +63,7 @@ settings.
 | `autoValidatorDeposits`    | mainnet | `14 1 * * *`     | Deposit WETH to under-funded validators (withdrawing from the strategy first if the Vault needs it) |
 | `autoValidatorWithdrawals` | mainnet | `24 1 * * *`     | Withdraw ETH from validators when the Vault needs WETH for user withdrawals                         |
 
-`snapBalances` defaults to a 20 gwei cap and `verifyBalances` defaults to
+`snapBalances` defaults to a 10 gwei cap and `verifyBalances` defaults to
 5 gwei. Both accept `--max-gas-price` in positive whole gwei. They skip
 sending when the latest Ethereum base fee plus the suggested tip exceeds
 the limit. The limit caps the transaction's EIP-1559 fee and any Talos
@@ -145,9 +145,9 @@ The limit caps the transaction's EIP-1559 fee and any Talos replacement.
 A lower runner-wide Ethereum cap still applies. OGN rewards checks the limit
 before each module transaction and ends the run if gas exceeds the limit.
 
-`manageBribes` defaults to a 2 gwei cap. Ethereum `manageMerklBribes` and
-`managePassThrough` both default to a 50 gwei cap. Each
-accepts `--max-gas-price` in positive whole gwei. Curve bribes and
+`manageBribes` and Ethereum `manageMerklBribes` default to a 2 gwei cap.
+`managePassThrough` defaults to a 10 gwei cap. Each accepts
+`--max-gas-price` in positive whole gwei. Curve bribes and
 pass-through recheck before each transaction and stop the run if gas exceeds
 the cap. The cap applies to initial Ethereum transactions and Talos
 replacements. The Merkl action on Base uses its normal chain fee settings.

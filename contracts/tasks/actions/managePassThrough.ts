@@ -10,7 +10,7 @@ action({
     t.addOptionalParam(
       "maxGasPrice",
       "Maximum Ethereum gas price in whole gwei",
-      50,
+      10,
       types.int
     );
   },

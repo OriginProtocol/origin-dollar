@@ -1,5 +1,8 @@
 import { action, types } from "../lib/action";
-import { mainnetGasPriceOverrides } from "../lib/mainnetGasPrice";
+import {
+  DEFAULT_MAX_GAS_PRICE_GWEI,
+  mainnetGasPriceOverrides,
+} from "../lib/mainnetGasPrice";
 import { manageMerklBribes } from "../merklPoolBooster";
 
 action({
@@ -11,7 +14,7 @@ action({
     t.addOptionalParam(
       "maxGasPrice",
       "Maximum gas price in whole gwei, for Ethereum mainnet only",
-      50,
+      DEFAULT_MAX_GAS_PRICE_GWEI,
       types.int
     );
     t.addOptionalParam(
