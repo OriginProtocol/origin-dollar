@@ -27,6 +27,13 @@ async function fundWithdrawals({
 }) {
   const signer = taskSigner || (await getSigner());
   const autoWithdrawalModule = await resolveAutoWithdrawalModule(module);
+  const shortfallBefore = await autoWithdrawalModule.pendingShortfall();
+  if (shortfallBefore.isZero()) {
+    console.log(
+      "Skipping fundWithdrawals because the pending shortfall is zero"
+    );
+    return;
+  }
 
   const txOverrides = getTxOverrides ? await getTxOverrides() : {};
   if (!txOverrides) return;
@@ -35,10 +42,9 @@ async function fundWithdrawals({
   const asset = await getContractAt("IBasicToken", assetAddress);
   const assetDecimals = await asset.decimals();
   const assetSymbol = await asset.symbol();
+  const shortfall = formatUnits(shortfallBefore, assetDecimals);
   const signerAddress = await signer.getAddress();
   const strategy = await autoWithdrawalModule.strategy();
-  const shortfallBefore = await autoWithdrawalModule.pendingShortfall();
-
   log(
     `Calling fundWithdrawals() on AutoWithdrawalModule ${autoWithdrawalModule.address} from ${signerAddress}`
   );
@@ -46,10 +52,7 @@ async function fundWithdrawals({
   console.log(`Strategy            : ${strategy}`);
   console.log(`Asset               : ${assetSymbol} (${assetAddress})`);
   console.log(
-    `Pending shortfall   : ${formatUnits(
-      shortfallBefore,
-      assetDecimals
-    )} ${assetSymbol}, ${shortfallBefore} wei`
+    `Pending shortfall   : ${shortfall} ${assetSymbol}, ${shortfallBefore} wei`
   );
 
   const txOptions = { ...txOverrides };

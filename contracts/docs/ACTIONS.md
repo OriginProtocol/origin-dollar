@@ -45,7 +45,8 @@ The cap applies to initial Ethereum transactions and Talos replacements.
 
 `otokenOusdAutoWithdrawal` and the Ethereum mainnet run of
 `otokenAddWithdrawalQueueLiquidity` default to 20 gwei. Both accept
-`--max-gas-price` in positive whole gwei.
+`--max-gas-price` in positive whole gwei. OUSD auto withdrawal skips sending
+when the pending shortfall is zero.
 The queue action checks the gas-price cap for each Ethereum
 vault transaction. Its Base, Sonic and Plume runs use their normal chain fee
 settings.
