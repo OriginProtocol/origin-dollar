@@ -3,6 +3,7 @@ import { formatUnits } from "ethers/lib/utils";
 import { action, types } from "../lib/action";
 import { getContract, getContractAt } from "../lib/contracts";
 import { mainnetGasPriceOverrides } from "../lib/mainnetGasPrice";
+import { getProvider } from "../lib/network";
 import { logTxDetails } from "../../utils/txLogger";
 
 // Vault proxy deployment name(s) per chain id. addWithdrawalQueueLiquidity is
@@ -40,11 +41,16 @@ export function computeClaimableToAdd({
   return { added, shortfall, allocated };
 }
 
-async function claimableToAdd(vault: ethers.Contract) {
-  const { queued, claimable, claimed } = await vault.withdrawalQueueMetadata();
-  const asset = await getContractAt("IERC20", await vault.asset());
-  const balance: BigNumber = await asset.balanceOf(vault.address);
-  const decimals: number = await asset.decimals();
+async function claimableToAdd(vault: ethers.Contract, blockTag: number) {
+  const [{ queued, claimable, claimed }, assetAddress] = await Promise.all([
+    vault.withdrawalQueueMetadata({ blockTag }),
+    vault.asset({ blockTag }),
+  ]);
+  const asset = await getContractAt("IERC20", assetAddress);
+  const [balance, decimals] = await Promise.all([
+    asset.balanceOf(vault.address, { blockTag }) as Promise<BigNumber>,
+    asset.decimals({ blockTag }) as Promise<number>,
+  ]);
 
   return {
     ...computeClaimableToAdd({ queued, claimable, claimed, balance }),
@@ -67,14 +73,30 @@ action({
     );
   },
   run: async ({ signer, chainId, networkName, log, args }) => {
+    const provider = getProvider();
     const deploymentNames = VAULT_DEPLOYMENTS_BY_CHAIN_ID[chainId];
 
     for (const deploymentName of deploymentNames) {
       const vaultProxy = await getContract(deploymentName);
       const vault = await getContractAt("IVault", vaultProxy.address);
 
-      const { added, shortfall, balance, allocated, decimals } =
-        await claimableToAdd(vault);
+      const blockTag = await provider.getBlockNumber();
+      let preview = await claimableToAdd(vault, blockTag);
+
+      const fees =
+        chainId === 1 && !preview.added.isZero()
+          ? await mainnetGasPriceOverrides(args.maxGasPrice, log)
+          : {};
+      if (!fees) return;
+
+      if (!preview.added.isZero()) {
+        const latestBlock = await provider.getBlockNumber();
+        if (latestBlock !== blockTag) {
+          preview = await claimableToAdd(vault, latestBlock);
+        }
+      }
+
+      const { added, shortfall, balance, allocated, decimals } = preview;
       const fmt = (v: BigNumber) => formatUnits(v, decimals);
 
       if (added.isZero()) {
@@ -86,12 +108,6 @@ action({
         );
         continue;
       }
-
-      const fees =
-        chainId === 1
-          ? await mainnetGasPriceOverrides(args.maxGasPrice, log)
-          : {};
-      if (!fees) return;
 
       log.info(
         `Calling addWithdrawalQueueLiquidity on ${deploymentName} at ${
