@@ -1,5 +1,10 @@
 const { expect } = require("chai");
 const { BigNumber } = require("ethers");
+const { mock } = require("node:test");
+const { registry } = require("../lib/action");
+const contracts = require("../lib/contracts");
+const network = require("../lib/network");
+const txLogger = require("../../utils/txLogger");
 
 const {
   computeClaimableToAdd,
@@ -71,5 +76,66 @@ describe("Unit: otokenAddWithdrawalQueueLiquidity computeClaimableToAdd", () => 
       balance: 90,
     });
     expect(added.toNumber()).to.equal(30);
+  });
+});
+
+describe("otokenAddWithdrawalQueueLiquidity submission", () => {
+  afterEach(() => mock.restoreAll());
+
+  async function run(latestClaimable) {
+    const blocks = [100, 101];
+    const metadataBlocks = [];
+    const balanceBlocks = [];
+    const sent = [];
+    mock.method(network, "getProvider", () => ({
+      getBlockNumber: async () => blocks.shift(),
+    }));
+    const vault = {
+      address: "vault",
+      asset: async () => "asset",
+      withdrawalQueueMetadata: async ({ blockTag }) => {
+        metadataBlocks.push(blockTag);
+        return {
+          queued: BigNumber.from(100),
+          claimable: BigNumber.from(blockTag === 100 ? 50 : latestClaimable),
+          claimed: BigNumber.from(40),
+        };
+      },
+      connect: () => vault,
+      addWithdrawalQueueLiquidity: async (overrides) => sent.push(overrides),
+    };
+    mock.method(contracts, "getContract", async () => vault);
+    mock.method(contracts, "getContractAt", async (abi) =>
+      abi === "IVault"
+        ? vault
+        : {
+            balanceOf: async (_address, { blockTag }) => {
+              balanceBlocks.push(blockTag);
+              return BigNumber.from(100);
+            },
+            decimals: async () => 18,
+          }
+    );
+    mock.method(txLogger, "logTxDetails", async () => {});
+
+    const { config } = registry.get("otokenAddWithdrawalQueueLiquidity");
+    await config.run({
+      chainId: 8453,
+      networkName: "base",
+      signer: {},
+      args: {},
+      log: { info() {} },
+    });
+    expect(metadataBlocks).to.deep.equal([100, 101]);
+    expect(balanceBlocks).to.deep.equal(metadataBlocks);
+    return sent;
+  }
+
+  it("skips sending if a newer block shows that the queue was funded", async () => {
+    expect(await run(100)).to.be.empty;
+  });
+
+  it("sends if the newer block still shows claimable liquidity to add", async () => {
+    expect(await run(75)).to.deep.equal([{ gasLimit: 400000 }]);
   });
 });

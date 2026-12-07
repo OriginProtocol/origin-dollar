@@ -87,6 +87,8 @@ class FakeDestinationSigner extends ethers.Signer {
       to: tx.to,
       message: args.message,
       attestation: args.attestation,
+      gasLimit: tx.gasLimit,
+      maxFeePerGas: tx.maxFeePerGas,
     });
 
     const gasPrice = ethers.BigNumber.from(1e9);

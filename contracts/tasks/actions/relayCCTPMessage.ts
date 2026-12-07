@@ -4,6 +4,7 @@ import { configuration } from "../../utils/cctp";
 import { keyValueStoreLocalClient } from "../../utils/localKeyValueStore";
 import { processCctpBridgeTransactions } from "../crossChain";
 import { action, types } from "../lib/action";
+import { mainnetGasPriceOverrides } from "../lib/mainnetGasPrice";
 
 action({
   name: "relayCCTPMessage",
@@ -11,6 +12,12 @@ action({
     "Fetches CCTP attested Messages via Circle Gateway API and relays it to the integrator contract",
   chains: [1, 8453],
   params: (t) => {
+    t.addOptionalParam(
+      "maxGasPrice",
+      "Maximum gas price in whole gwei, for Ethereum mainnet only",
+      10,
+      types.int
+    );
     t.addOptionalParam(
       "txHash",
       "Source-chain tx hash to relay. When set, skips the recent-events scan and relays only this transaction's message(s). Must be run on the destination chain.",
@@ -30,7 +37,7 @@ action({
       types.boolean
     );
   },
-  run: async ({ signer, chainId, args }) => {
+  run: async ({ signer, chainId, log, args }) => {
     // The signer is on the destination chain. The source chain is the other
     // side of the pair, so build its provider from env vars.
     let config;
@@ -71,6 +78,10 @@ action({
     await processCctpBridgeTransactions({
       ...args,
       destinationChainSigner: signer,
+      getTxOverrides:
+        chainId === 1
+          ? () => mainnetGasPriceOverrides(args.maxGasPrice, log)
+          : undefined,
       sourceChainProvider,
       store,
       networkName: sourceNetworkName,

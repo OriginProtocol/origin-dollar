@@ -285,6 +285,9 @@ const processCctpBridgeTransactions = async ({
   txHash = undefined,
   dryrun = false,
   destinationChainSigner,
+  getTxOverrides = /** @type {() => Promise<ethers.Overrides | undefined>} */ (
+    async () => ({})
+  ),
   sourceChainProvider,
   store,
   networkName,
@@ -433,10 +436,13 @@ const processCctpBridgeTransactions = async ({
         continue;
       }
 
+      const txOverrides = await getTxOverrides();
+      if (!txOverrides) return;
+
       const relayTx = await config.cctpIntegrationContractDestination.relay(
         cctpMessage.message,
         cctpMessage.attestation,
-        { gasLimit: 2000000 }
+        { ...txOverrides, gasLimit: 2000000 }
       );
       log(
         `Relay transaction with hash ${relayTx.hash} sent to cctp chain id: ${cctpDestinationDomainId}`

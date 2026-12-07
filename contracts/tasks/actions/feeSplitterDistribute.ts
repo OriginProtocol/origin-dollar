@@ -1,5 +1,9 @@
 import { action, types } from "../lib/action";
 import { getContract } from "../lib/contracts";
+import {
+  DEFAULT_MAX_GAS_PRICE_GWEI,
+  mainnetGasPriceOverrides,
+} from "../lib/mainnetGasPrice";
 import { logTxDetails } from "../../utils/txLogger";
 import { loadConfig } from "../../utils/ogn-buyback-config";
 
@@ -17,6 +21,12 @@ action({
     "Distribute protocol fees between operations and the OGN buyback",
   chains: [1],
   params: (t) => {
+    t.addOptionalParam(
+      "maxGasPrice",
+      "Maximum Ethereum gas price in whole gwei",
+      DEFAULT_MAX_GAS_PRICE_GWEI,
+      types.int
+    );
     t.addOptionalParam(
       "dryrun",
       "Report what would be distributed without broadcasting",
@@ -67,9 +77,12 @@ action({
       return;
     }
 
+    const fees = await mainnetGasPriceOverrides(args.maxGasPrice, log);
+    if (!fees) return;
+
     // `distribute` is overloaded, so the signature has to be explicit: ethers
     // throws "multiple matching functions" on the bare name.
-    const tx = await feeSplitter.connect(signer)["distribute()"]();
+    const tx = await feeSplitter.connect(signer)["distribute()"](fees);
     await logTxDetails(tx, "distribute on FeeSplitter");
 
     log.info(
