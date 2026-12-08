@@ -47,6 +47,11 @@ Cron times are UTC. Enable state and operational caveats (e.g. "do not enable",
 | `autoValidatorDeposits`    | mainnet | `14 1 * * *`     | Deposit WETH to under-funded validators (withdrawing from the strategy first if the Vault needs it) |
 | `autoValidatorWithdrawals` | mainnet | `24 1 * * *`     | Withdraw ETH from validators when the Vault needs WETH for user withdrawals                         |
 
+`verifyBalances` and `verifyDeposits` auto-detect the beacon SSZ fork from the
+beacon node response. Operators can pass `beaconFork=legacy` or
+`beaconFork=gloas` for dry-runs and incident response during the Glamsterdam
+transition.
+
 ## Cross-chain
 
 | Action                            | Network  | Cron                    | Description                                                                                          |
@@ -428,3 +433,7 @@ never lets the swap or the new range sell OUSD more than `navToleranceBps`
 The Safe must enable the module and approve OUSD to Permit2 and Permit2 to the
 PositionManager (see `009_UniswapV4ERC4626RebalanceModule.s.sol`). The
 schedule stays disabled until then.
+
+### Fresh Hoodi governance
+
+`claimHoodiGovernance` is a manual Hoodi-only bootstrap action. It claims governance of the freshly deployed OETH token, vault and vanilla staking strategy after checking that strategist and validator registrator are the executing signer. Hoodi signing requires `HOODI_KMS_RELAYER_ID`; it never falls back to the production KMS key. See `scripts/deploy/hoodi/README.md` for deployment and funding prerequisites. This change adds no automatic schedules.

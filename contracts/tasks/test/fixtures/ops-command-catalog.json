@@ -2117,6 +2117,15 @@
         "flag": false,
         "variadic": false,
         "type": "string"
+      },
+      {
+        "name": "beaconFork",
+        "description": "Beacon SSZ fork to use for proof generation: auto, legacy, or gloas",
+        "optional": true,
+        "flag": false,
+        "variadic": false,
+        "type": "string",
+        "default": "auto"
       }
     ],
     "destination": "ops:verifyValidator"
@@ -2175,6 +2184,15 @@
         "flag": false,
         "variadic": false,
         "type": "int"
+      },
+      {
+        "name": "beaconFork",
+        "description": "Beacon SSZ fork to use for proof generation: auto, legacy, or gloas",
+        "optional": true,
+        "flag": false,
+        "variadic": false,
+        "type": "string",
+        "default": "auto"
       }
     ],
     "destination": "ops:verifyDeposit"

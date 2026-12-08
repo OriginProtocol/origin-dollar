@@ -99,5 +99,6 @@ abstract contract Base {
         chainNames[1] = "Ethereum Mainnet";
         chainNames[8453] = "Base Mainnet";
         chainNames[999] = "HyperEVM";
+        chainNames[560048] = "Hoodi";
     }
 }
