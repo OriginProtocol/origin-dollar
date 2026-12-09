@@ -9,7 +9,7 @@ import {GovProposal} from "scripts/deploy/helpers/DeploymentTypes.sol";
 // Contracts
 import {IBridgeAdapter} from "contracts/interfaces/crosschainV3/IBridgeAdapter.sol";
 
-/// @title 009_OETHbV3AdapterLimits
+/// @title 010_OETHbV3AdapterLimits
 /// @notice Caps each Master -> Remote deposit at the CCIP WETH lane's rate-limit bucket.
 /// @dev Only the Base CCIPAdapter (Master's outbound) is capped. Withdrawals are bounded by the
 ///      Superbridge adapters (Master's inbound here, Remote's outbound on Ethereum), which stay at
@@ -18,7 +18,7 @@ import {IBridgeAdapter} from "contracts/interfaces/crosschainV3/IBridgeAdapter.s
 ///
 ///      `minTransferAmount` is not configurable on the deployed adapters (hardcoded 0), so only
 ///      the max is set here.
-contract $009_OETHbV3AdapterLimits is AbstractDeployScript("009_OETHbV3AdapterLimits") {
+contract $010_OETHbV3AdapterLimits is AbstractDeployScript("010_OETHbV3AdapterLimits") {
     using GovHelper for GovProposal;
 
     /// @notice Per-tx cap on the Base CCIPAdapter.
