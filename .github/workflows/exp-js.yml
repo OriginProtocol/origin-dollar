@@ -341,22 +341,3 @@ jobs:
         env:
           PART: tests
         run: *all-shell
-
-  # Temporary: eslint findings with and without parserOptions.project, on the same tree
-  eslint-compare:
-    runs-on: ubuntu-latest
-    steps:
-      - *checkout
-      - *node-plain
-      - *restore-plain
-      - *install-plain
-      - name: Compare
-        run: |
-          set +e
-          sed 's|        sourceType: "module",|        project: "./tsconfig.json",\n        sourceType: "module",|' .eslintrc.js > .eslintrc-project.js
-          grep -n project .eslintrc-project.js
-          F=("tasks/**/*.js" "scripts/lib/**/*.js" "scripts/test/**/*.js" "utils/runtime-helpers.js" "tasks/**/*.ts")
-          node_modules/.bin/eslint -f unix "${F[@]}" > $RUNNER_TEMP/noproject.txt; echo "rc without project: $?"
-          node_modules/.bin/eslint -f unix --no-eslintrc -c .eslintrc-project.js "${F[@]}" > $RUNNER_TEMP/project.txt; echo "rc with project: $?"
-          cat $RUNNER_TEMP/noproject.txt
-          diff $RUNNER_TEMP/noproject.txt $RUNNER_TEMP/project.txt && echo "IDENTICAL"
