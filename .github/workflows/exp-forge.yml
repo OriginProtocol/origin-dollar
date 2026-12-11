@@ -146,7 +146,7 @@ jobs:
           args=(--mp "$MP"); [ -z "$NMP" ] || args+=(--nmp "$NMP")
           forge test --use "$SOLAR" --summary -vvv "${args[@]}" 2>&1 | tee "$RUNNER_TEMP/test.log"
           if grep -q '^Compiling' "$RUNNER_TEMP/test.log"; then echo "compiled=true" >> "$GITHUB_OUTPUT"; fi
-          grep -E '^Ran [0-9]+ test suites' "$RUNNER_TEMP/test.log"
+          awk '/^Suite result:/ { suites++; passed += $4 } END { printf "%d suites, %d tests passed\n", suites, passed }' "$RUNNER_TEMP/test.log"
 
       - name: Prune stale artifacts
         if: matrix.cache
