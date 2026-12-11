@@ -1,0 +1,110 @@
+name: CI bench (scratch)
+
+# Throwaway benchmark of fixed job overheads. Lives only on the scratch branch.
+on:
+  push:
+    branches: [clement/ci-fast-scratch]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  noop-latest:
+    runs-on: ubuntu-latest
+    steps:
+      - run: nproc; free -g | sed -n 2p
+
+  noop-2404:
+    runs-on: ubuntu-24.04
+    steps:
+      - run: nproc; free -g | sed -n 2p
+
+  noop-slim:
+    runs-on: ubuntu-slim
+    steps:
+      - run: nproc; free -g | sed -n 2p
+
+  noop-arm:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - run: nproc; free -g | sed -n 2p
+
+  preinstalled:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          for t in node npm pnpm yarn corepack python3 jq zstd gh git curl make tar; do
+            printf '%-10s ' "$t"; (command -v "$t" >/dev/null && "$t" --version 2>&1 | head -1) || echo MISSING
+          done
+          ls /opt/hostedtoolcache/node 2>/dev/null || true
+          echo "--- ACTIONS_* variable names visible to a run step"
+          env | sed -E 's/=.*//' | grep -E '^(ACTIONS|RUNNER|GITHUB)_' | sort | tr '\n' ' '
+
+  preinstalled-slim:
+    runs-on: ubuntu-slim
+    steps:
+      - run: |
+          for t in node npm pnpm yarn corepack python3 jq zstd gh git curl make tar; do
+            printf '%-10s ' "$t"; (command -v "$t" >/dev/null && "$t" --version 2>&1 | head -1) || echo MISSING
+          done
+
+  checkout-action:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - run: git log --oneline -1; du -sh .
+
+  checkout-git:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git -c init.defaultBranch=main init -q .
+          git -c "http.extraheader=AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)" \
+            fetch -q --depth 1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$GITHUB_SHA"
+          git checkout -q FETCH_HEAD
+      - run: git log --oneline -1; du -sh .
+
+  checkout-tarball:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout (codeload tarball, public repo, no token)
+        run: |
+          curl -fsSL "https://codeload.github.com/$GITHUB_REPOSITORY/tar.gz/$GITHUB_SHA" | tar -xz --strip-components=1
+      - run: ls | head; du -sh .
+
+  checkout-sparse:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout (blobless fetch + sparse contracts/ without deployments, abi, docs)
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git -c init.defaultBranch=main init -q .
+          git sparse-checkout set --no-cone '/contracts/' '!/contracts/deployments/' '!/contracts/abi/' '!/contracts/docs/' '/.github/'
+          git -c "http.extraheader=AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)" \
+            fetch -q --depth 1 --filter=blob:none "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$GITHUB_SHA"
+          git -c "http.extraheader=AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)" \
+            -c remote.origin.url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" -c remote.origin.promisor=true -c remote.origin.partialclonefilter=blob:none \
+            checkout -q FETCH_HEAD || echo "sparse checkout failed"
+      - run: ls; du -sh . ; ls contracts | head -30
+
+  tree-hash-only:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Tree hashes without blobs
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git -c init.defaultBranch=main init -q .
+          git -c "http.extraheader=AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)" \
+            fetch -q --depth 1 --filter=blob:none "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$GITHUB_SHA"
+          for p in contracts/contracts contracts/tests/unit contracts/tests/fork contracts/tests/smoke contracts/scripts contracts/foundry.toml; do
+            echo "$p $(git rev-parse "FETCH_HEAD:$p")"
+          done
+          du -sh .git
