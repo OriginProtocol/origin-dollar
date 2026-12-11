@@ -43,7 +43,9 @@ jobs:
         name: Node 22 and cache key
         id: node
         run: |
+          set -o pipefail
           bin=$(ls -d "$RUNNER_TOOL_CACHE"/node/22.*/x64/bin | sort -V | tail -1)
+          [ -x "$bin/node" ] || { echo "::error::No Node 22 in the runner's tool cache"; exit 1; }
           echo "$bin" >> "$GITHUB_PATH"
           foundry=$(sed -nE 's/^FOUNDRY[[:space:]]*:=[[:space:]]*([^[:space:]#]+).*/\1/p' Makefile)
           [ -n "$foundry" ] || { echo "::error::FOUNDRY must be set in contracts/Makefile"; exit 1; }
