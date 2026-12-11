@@ -1,14 +1,22 @@
-name: Fork tests (experiment)
+name: Fork tests
 
-# SCRATCH experiment: fork and smoke suites on a pinned block with a cached RPC state.
-#   mode pinned  (push, default): newest block with an RPC cache on master or on this ref; cold fresh block if none.
-#   mode refresh (nightly on master): fresh block, one job per chain (fork + smoke together, so the cache holds
-#                both), runs until the cache stops growing, then saves it. The pinned runs move to that block.
-#   mode fresh   (escape hatch): fresh block, cold, for state newer than the pin. Saves like a pinned run.
-#   layout: 6 jobs (kind x chain), 3 (one per chain) or 1. Refresh always uses 3.
+# Fork and smoke suites on a pinned block, with forge's RPC cache for that block restored from the Actions cache.
+#   mode pinned  (pull requests, pushes): the newest block with an RPC cache on master or on the run's own ref.
+#                Cold on a fresh block only when there is none.
+#   mode refresh (nightly on master, or by hand): a fresh finalized block, one job per chain (fork + smoke together,
+#                so the cache holds both), run until the cache stops growing, then saved. Every later pinned run,
+#                on master and on every pull request, moves to that block.
+#   mode fresh   (escape hatch, by hand on a branch): a fresh block, cold, for state newer than the pin. Its cache is
+#                saved on that branch, so the branch's next runs stay on the newer block.
+#   layout (by hand): 6 jobs (kind x chain, the default), 3 (one per chain) or 1. Refresh always uses 3.
 on:
+  pull_request:
   push:
-    branches: [clement/ci-exp-fork]
+    branches:
+      - master
+      - clement/ci-exp-fork # SCRATCH: remove before the pull request
+  schedule:
+    - cron: "0 5 * * *" # refresh the pin, before the working day
   workflow_dispatch:
     inputs:
       mode:
@@ -28,12 +36,16 @@ permissions:
   contents: read
   actions: read # list the RPC caches to find the pin
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}-${{ inputs.mode || github.event_name }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 defaults:
   run:
     working-directory: contracts
 
 env:
-  MODE: ${{ inputs.mode || 'pinned' }}
+  MODE: ${{ inputs.mode || (github.event_name == 'schedule' && 'refresh') || 'pinned' }}
   AGE_HOURS: ${{ inputs.age_hours || 0 }}
   # forge 1.10.1 isolates every top-level call by default, which runs the smoke deploy scripts out of gas.
   FOUNDRY_ISOLATE: "false"
@@ -48,7 +60,7 @@ jobs:
       matrix:
         include: >-
           ${{ fromJSON(
-          (inputs.mode == 'refresh' || inputs.layout == '3') && '[
+          (inputs.mode == 'refresh' || github.event_name == 'schedule' || inputs.layout == '3') && '[
           {"name":"Fork+Smoke (Mainnet)","suite":"mainnet","chains":"mainnet","paths":"tests/{fork,smoke}/mainnet/**"},
           {"name":"Fork+Smoke (Base)","suite":"base","chains":"base","paths":"tests/{fork,smoke}/base/**"},
           {"name":"Fork+Smoke (HyperEVM)","suite":"hyperevm","chains":"hyperevm","paths":"tests/{fork,smoke}/hyperevm/**"}]'
