@@ -314,3 +314,33 @@ jobs:
             contracts/out
             contracts/cache
           key: forge-one-v1-${{ runner.os }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+  # Diagnostic: the same forge test twice on one runner, first compiling from scratch, then from forge's cache.
+  diag:
+    name: diag
+    runs-on: ubuntu-latest
+    steps:
+      - *restore-tools
+      - *checkout-tarball
+      - name: Wait for the restores
+        wait-all:
+      - name: Toolchain
+        uses: ./.github/actions/tools
+        with:
+          tools-key: ${{ steps.tools.outputs.cache-matched-key }}
+      - name: forge test (compiles)
+        run: |
+          s=$(date +%s.%N); forge test --use "$SOLAR" --summary -vvv --mp 'tests/unit/**' > "$RUNNER_TEMP/a.log" 2>&1; e=$(date +%s.%N)
+          grep -E "^Compiling|finished in [0-9.]+s$" "$RUNNER_TEMP/a.log" | grep -v Suite; echo "total $(echo "$e - $s" | bc)"
+      - name: forge test (no change)
+        run: |
+          s=$(date +%s.%N); forge test --use "$SOLAR" --summary -vvv --mp 'tests/unit/**' > "$RUNNER_TEMP/b.log" 2>&1; e=$(date +%s.%N)
+          grep -E "No files changed" "$RUNNER_TEMP/b.log"; echo "total $(echo "$e - $s" | bc)"
+      - name: forge test (no change, again)
+        run: |
+          s=$(date +%s.%N); forge test --use "$SOLAR" --summary -vvv --mp 'tests/unit/**' > "$RUNNER_TEMP/c.log" 2>&1; e=$(date +%s.%N)
+          grep -E "No files changed" "$RUNNER_TEMP/c.log"; echo "total $(echo "$e - $s" | bc)"
+      - name: forge test (fresh out dir, compiles again)
+        run: |
+          s=$(date +%s.%N); forge test --use "$SOLAR" --summary -vvv --mp 'tests/unit/**' --out out2 --cache-path cache2 > "$RUNNER_TEMP/d.log" 2>&1; e=$(date +%s.%N)
+          grep -E "^Compiling" "$RUNNER_TEMP/d.log"; echo "total $(echo "$e - $s" | bc)"
