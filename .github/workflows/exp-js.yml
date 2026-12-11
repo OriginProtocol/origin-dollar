@@ -101,21 +101,22 @@ jobs:
           t=$RUNNER_TEMP
           time (tar -cf - node_modules | zstd -q -T0 -3 --long=30 -o $t/l3.tzst)
           time (tar -cf - node_modules | zstd -q -T0 -10 --long=30 -o $t/l10.tzst)
-          time (tar -cf - node_modules | zstd -q -T0 -19 --long=30 -o $t/l19.tzst)
+
           ls -l $t/*.tzst
-          for f in l3 l10 l19; do rm -rf $t/x; mkdir $t/x; echo "extract $f"; time (zstd -dq --long=30 -c $t/$f.tzst | tar -xf - -C $t/x); done
+          for f in l3 l10; do rm -rf $t/x; mkdir $t/x; echo "extract $f"; time (zstd -dq --long=30 -c $t/$f.tzst | tar -xf - -C $t/x); done
           rm -rf $t/x; mkdir $t/x; echo "extract l3 via tar -I"; time tar -I 'zstd -d --long=30' -xf $t/l3.tzst -C $t/x
           echo "rm -rf node_modules copy"; time rm -rf $t/x
       - name: Checks, one by one (Node 22)
         run: |
+          set +e
           B=node_modules/.bin
           t() { local s=$(date +%s.%N); "$@" > $RUNNER_TEMP/out.log 2>&1; local rc=$?; printf '%-60s rc=%s %.2fs\n' "$*" $rc $(echo "$(date +%s.%N) - $s" | bc); [ $rc = 0 ] || tail -20 $RUNNER_TEMP/out.log; }
           t $B/prettier -c "*.js" "scripts/**/*.js" "tasks/**/*.js" "utils/**/*.js" "contracts/**/*.sol"
           t $B/prettier -c "*.js" "scripts/**/*.js" "tasks/**/*.js" "utils/**/*.js"
           t $B/prettier -c --plugin=prettier-plugin-solidity "contracts/**/*.sol"
           t $B/eslint "tasks/**/*.js" "scripts/lib/**/*.js" "scripts/test/**/*.js" "utils/runtime-helpers.js" "tasks/**/*.ts"
-          sed '/project: ".\/tsconfig.json",/d' .eslintrc.js > $RUNNER_TEMP/eslintrc-noproject.js
-          t $B/eslint --no-eslintrc -c $RUNNER_TEMP/eslintrc-noproject.js "tasks/**/*.js" "scripts/lib/**/*.js" "scripts/test/**/*.js" "utils/runtime-helpers.js" "tasks/**/*.ts"
+          sed '/project: ".\/tsconfig.json",/d' .eslintrc.js > .eslintrc-noproject.js
+          t $B/eslint --no-eslintrc -c .eslintrc-noproject.js "tasks/**/*.js" "scripts/lib/**/*.js" "scripts/test/**/*.js" "utils/runtime-helpers.js" "tasks/**/*.ts"
           t $B/solhint "contracts/**/*.sol"
           t $B/tsc --noEmit
           t node --test scripts/test/check-storage-upgrade.test.js scripts/test/storage-upgrade.test.js
@@ -136,7 +137,7 @@ jobs:
           export TS_NODE_TRANSPILE_ONLY=true
           s=$(date +%s.%N)
           $B/prettier -c "*.js" "scripts/**/*.js" "tasks/**/*.js" "utils/**/*.js" "contracts/**/*.sol" > /dev/null 2>&1 & p1=$!
-          $B/eslint --no-eslintrc -c $RUNNER_TEMP/eslintrc-noproject.js "tasks/**/*.js" "scripts/lib/**/*.js" "scripts/test/**/*.js" "utils/runtime-helpers.js" "tasks/**/*.ts" & p2=$!
+          $B/eslint --no-eslintrc -c .eslintrc-noproject.js "tasks/**/*.js" "scripts/lib/**/*.js" "scripts/test/**/*.js" "utils/runtime-helpers.js" "tasks/**/*.ts" & p2=$!
           $B/solhint "contracts/**/*.sol" > /dev/null & p3=$!
           $B/tsc --noEmit & p4=$!
           node --test scripts/test/check-storage-upgrade.test.js scripts/test/storage-upgrade.test.js > /dev/null & p5=$!
