@@ -1,0 +1,158 @@
+name: exp-js
+
+on:
+  push:
+    branches: [clement/ci-exp-js]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: contracts
+
+jobs:
+  # Today's two jobs, without the forge parts (forge fmt and lint-imports move to the Build job).
+  base-lint:
+    name: base-lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+          run_install: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.23.4"
+          cache: "pnpm"
+          cache-dependency-path: contracts/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: npx prettier -c "*.js" "scripts/**/*.js" "tasks/**/*.js" "utils/**/*.js"
+      - run: npx prettier -c --plugin=prettier-plugin-solidity "contracts/**/*.sol"
+      - run: pnpm run lint
+      - run: pnpm run typecheck
+
+  base-tests:
+    name: base-tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+          run_install: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.23.4"
+          cache: "pnpm"
+          cache-dependency-path: contracts/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run test:scripts
+      - run: pnpm run test:tasks
+      - run: pnpm run typecheck
+      - run: pnpm run test:brownie
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: v1.7.1
+      - run: pnpm run test:anvil
+
+  probe:
+    name: probe
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        working-directory: ${{ github.workspace }}
+        run: |
+          time (curl -fsSL --max-time 30 "https://codeload.github.com/$GITHUB_REPOSITORY/tar.gz/$GITHUB_SHA" | tar -xz --strip-components=1)
+      - name: Node 22 from the tool cache
+        run: |
+          ls -d "$RUNNER_TOOL_CACHE"/node/*/x64
+          bin=$(ls -d "$RUNNER_TOOL_CACHE"/node/22.*/x64/bin | sort -V | tail -1)
+          echo "$bin" >> "$GITHUB_PATH"
+          "$bin/node" --version; "$bin/corepack" --version; nproc; free -g | sed -n 2p; df -h . | tail -1
+      - name: Key
+        id: key
+        run: |
+          echo "key=nm-probe-v1-$RUNNER_OS-$RUNNER_ARCH-node$(node -p process.versions.modules)-$(cat package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
+      - name: Restore node_modules
+        id: nm
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: contracts/node_modules
+          key: ${{ steps.key.outputs.key }}
+      - name: Install (cold)
+        if: steps.nm.outputs.cache-hit != 'true'
+        env:
+          COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
+        run: |
+          time corepack pnpm --version
+          time corepack pnpm install --frozen-lockfile
+      - name: Save node_modules
+        if: steps.nm.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: contracts/node_modules
+          key: ${{ steps.key.outputs.key }}
+      - name: Archive sizes and extract times
+        run: |
+          du -sh node_modules; find node_modules | wc -l
+          t=$RUNNER_TEMP
+          time (tar -cf - node_modules | zstd -q -T0 -3 --long=30 -o $t/l3.tzst)
+          time (tar -cf - node_modules | zstd -q -T0 -10 --long=30 -o $t/l10.tzst)
+          time (tar -cf - node_modules | zstd -q -T0 -19 --long=30 -o $t/l19.tzst)
+          ls -l $t/*.tzst
+          for f in l3 l10 l19; do rm -rf $t/x; mkdir $t/x; echo "extract $f"; time (zstd -dq --long=30 -c $t/$f.tzst | tar -xf - -C $t/x); done
+          rm -rf $t/x; mkdir $t/x; echo "extract l3 via tar -I"; time tar -I 'zstd -d --long=30' -xf $t/l3.tzst -C $t/x
+          echo "rm -rf node_modules copy"; time rm -rf $t/x
+      - name: Checks, one by one (Node 22)
+        run: |
+          B=node_modules/.bin
+          t() { local s=$(date +%s.%N); "$@" > $RUNNER_TEMP/out.log 2>&1; local rc=$?; printf '%-60s rc=%s %.2fs\n' "$*" $rc $(echo "$(date +%s.%N) - $s" | bc); [ $rc = 0 ] || tail -20 $RUNNER_TEMP/out.log; }
+          t $B/prettier -c "*.js" "scripts/**/*.js" "tasks/**/*.js" "utils/**/*.js" "contracts/**/*.sol"
+          t $B/prettier -c "*.js" "scripts/**/*.js" "tasks/**/*.js" "utils/**/*.js"
+          t $B/prettier -c --plugin=prettier-plugin-solidity "contracts/**/*.sol"
+          t $B/eslint "tasks/**/*.js" "scripts/lib/**/*.js" "scripts/test/**/*.js" "utils/runtime-helpers.js" "tasks/**/*.ts"
+          sed '/project: ".\/tsconfig.json",/d' .eslintrc.js > $RUNNER_TEMP/eslintrc-noproject.js
+          t $B/eslint --no-eslintrc -c $RUNNER_TEMP/eslintrc-noproject.js "tasks/**/*.js" "scripts/lib/**/*.js" "scripts/test/**/*.js" "utils/runtime-helpers.js" "tasks/**/*.ts"
+          t $B/solhint "contracts/**/*.sol"
+          t $B/tsc --noEmit
+          t node --test scripts/test/check-storage-upgrade.test.js scripts/test/storage-upgrade.test.js
+          export TS_NODE_TRANSPILE_ONLY=true
+          t $B/mocha --require ts-node/register "tasks/test/**/*.js" --ignore tasks/test/anvil.js
+          t python3 -m unittest discover -s ../brownie/tests -p 'test_*.py'
+          which forge anvil git || true
+      - name: Anvil from the Foundry release
+        run: |
+          v=$(sed -nE 's/^FOUNDRY[[:space:]]*:=[[:space:]]*([^[:space:]#]+).*/\1/p' Makefile)
+          mkdir -p $RUNNER_TEMP/anvil
+          time (curl -fsSL "https://github.com/foundry-rs/foundry/releases/download/$v/foundry_${v}_linux_amd64.tar.gz" | tar -xz -C $RUNNER_TEMP/anvil anvil)
+          ls -l $RUNNER_TEMP/anvil
+          s=$(date +%s.%N); PATH=$RUNNER_TEMP/anvil:$PATH TS_NODE_TRANSPILE_ONLY=true node_modules/.bin/mocha --require ts-node/register tasks/test/anvil.js; echo "anvil test rc=$? $(echo "$(date +%s.%N) - $s" | bc)s"
+      - name: All concurrently
+        run: |
+          B=node_modules/.bin
+          export TS_NODE_TRANSPILE_ONLY=true
+          s=$(date +%s.%N)
+          $B/prettier -c "*.js" "scripts/**/*.js" "tasks/**/*.js" "utils/**/*.js" "contracts/**/*.sol" > /dev/null 2>&1 & p1=$!
+          $B/eslint --no-eslintrc -c $RUNNER_TEMP/eslintrc-noproject.js "tasks/**/*.js" "scripts/lib/**/*.js" "scripts/test/**/*.js" "utils/runtime-helpers.js" "tasks/**/*.ts" & p2=$!
+          $B/solhint "contracts/**/*.sol" > /dev/null & p3=$!
+          $B/tsc --noEmit & p4=$!
+          node --test scripts/test/check-storage-upgrade.test.js scripts/test/storage-upgrade.test.js > /dev/null & p5=$!
+          $B/mocha --require ts-node/register "tasks/test/**/*.js" --ignore tasks/test/anvil.js > /dev/null & p6=$!
+          python3 -m unittest discover -s ../brownie/tests -p 'test_*.py' 2> /dev/null & p7=$!
+          PATH=$RUNNER_TEMP/anvil:$PATH $B/mocha --require ts-node/register tasks/test/anvil.js > /dev/null & p8=$!
+          for p in $p1 $p2 $p3 $p4 $p5 $p6 $p7 $p8; do wait $p; echo "pid $p rc=$? at $(echo "$(date +%s.%N) - $s" | bc)s"; done
+      - name: Checks on Node 24 (what breaks)
+        continue-on-error: true
+        run: |
+          export PATH=$(ls -d "$RUNNER_TOOL_CACHE"/node/24.*/x64/bin | tail -1):$PATH
+          node --version
+          B=node_modules/.bin
+          export TS_NODE_TRANSPILE_ONLY=true
+          for c in "$B/prettier -c *.js" "$B/eslint tasks/**/*.ts" "$B/solhint contracts/**/*.sol" "$B/tsc --noEmit" \
+                   "node --test scripts/test/check-storage-upgrade.test.js scripts/test/storage-upgrade.test.js" \
+                   "$B/mocha --require ts-node/register tasks/test/**/*.js --ignore tasks/test/anvil.js"; do
+            $c > $RUNNER_TEMP/o24.log 2>&1; rc=$?; echo "node24 rc=$rc :: $c"; [ $rc = 0 ] || tail -15 $RUNNER_TEMP/o24.log
+          done
