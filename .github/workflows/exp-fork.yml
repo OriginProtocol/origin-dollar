@@ -47,8 +47,6 @@ defaults:
 env:
   MODE: ${{ inputs.mode || (github.event_name == 'schedule' && 'refresh') || 'pinned' }}
   AGE_HOURS: ${{ inputs.age_hours || 0 }}
-  # forge 1.10.1 isolates every top-level call by default, which runs the smoke deploy scripts out of gas.
-  FOUNDRY_ISOLATE: "false"
 
 jobs:
   test:
@@ -94,9 +92,6 @@ jobs:
 
       - name: Setup environment
         uses: ./.github/actions/setup
-        with:
-          # BeaconRoots (mainnet fork tests) runs `cast block` through ffi.
-          cast: ${{ contains(matrix.paths, 'fork') && contains(matrix.chains, 'mainnet') }}
 
       # One restore per chain of the job: the pinned block's cache file, rpc-<chain>-<block>-<bytes>.
       - name: RPC cache (mainnet)
