@@ -19,7 +19,7 @@ jobs:
   # Both jobs:
   #   - check out the tarball of the commit (no .git: nothing here calls git);
   #   - take Node 22 from the runner's tool cache (ubuntu-latest defaults to Node 24): no setup-node;
-  #   - restore contracts/node_modules itself from the cache and call node_modules/.bin/* directly: no pnpm,
+  #   - restore contracts/node_modules itself (and anvil) from one cache entry and call node_modules/.bin/* directly: no pnpm,
   #     no npx. On a miss, `corepack pnpm install` (pnpm version from packageManager), then save.
   # Each check is its own step of a `parallel:` group: own log, own status, and a failure does not stop the others.
   lint:
@@ -45,20 +45,16 @@ jobs:
         run: |
           bin=$(ls -d "$RUNNER_TOOL_CACHE"/node/22.*/x64/bin | sort -V | tail -1)
           echo "$bin" >> "$GITHUB_PATH"
-          # node_modules holds native addons (keccak): the key has the OS, the arch and the Node ABI, plus the
-          # git blob ids of the files that decide what pnpm installs. The test job adds anvil, from the Foundry
-          # release named in the Makefile.
+          foundry=$(sed -nE 's/^FOUNDRY[[:space:]]*:=[[:space:]]*([^[:space:]#]+).*/\1/p' Makefile)
+          [ -n "$foundry" ] || { echo "::error::FOUNDRY must be set in contracts/Makefile"; exit 1; }
+          echo "foundry=$foundry" >> "$GITHUB_OUTPUT"
+          # One entry for both jobs: node_modules (native addons, hence OS, arch and Node ABI) and anvil. The git
+          # blob ids of the files that decide what pnpm installs come last, at a fixed length: actions/cache also
+          # matches a key as a prefix, so no key may be the prefix of another.
           files=$(git hash-object package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc | sha256sum | cut -c1-16)
-          key="nm-v2-$RUNNER_OS-$RUNNER_ARCH-abi$("$bin/node" -p process.versions.modules)-$files"
-          if [ "$WITH_ANVIL" = true ]; then
-            foundry=$(sed -nE 's/^FOUNDRY[[:space:]]*:=[[:space:]]*([^[:space:]#]+).*/\1/p' Makefile)
-            [ -n "$foundry" ] || { echo "::error::FOUNDRY must be set in contracts/Makefile"; exit 1; }
-            key="$key-anvil-$foundry"
-            echo "foundry=$foundry" >> "$GITHUB_OUTPUT"
-          fi
-          echo "key=$key" >> "$GITHUB_OUTPUT"
+          echo "key=js-v1-$RUNNER_OS-$RUNNER_ARCH-node-abi$("$bin/node" -p process.versions.modules)-anvil-$foundry-$files" >> "$GITHUB_OUTPUT"
       - &restore
-        name: Restore node_modules
+        name: Restore node_modules and anvil
         id: nm
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -67,7 +63,7 @@ jobs:
             ~/.anvil
           key: ${{ steps.node.outputs.key }}
       - &install
-        name: Install node_modules (cache miss)
+        name: Install node_modules and anvil (cache miss)
         if: steps.nm.outputs.cache-hit != 'true'
         env:
           COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
@@ -75,17 +71,16 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           corepack pnpm install --frozen-lockfile
-          if [ -n "$FOUNDRY" ]; then
-            # anvil only, kept off PATH: only the Anvil node tests put it there.
-            archive="$RUNNER_TEMP/foundry.tar.gz"
-            curl -fsSL --retry 3 --retry-all-errors -o "$archive" \
-              "https://github.com/foundry-rs/foundry/releases/download/$FOUNDRY/foundry_${FOUNDRY}_linux_amd64.tar.gz"
-            gh attestation verify "$archive" --repo foundry-rs/foundry
-            mkdir -p ~/.anvil
-            tar -xzf "$archive" -C ~/.anvil anvil
-          fi
+          # anvil only, from the release in the Makefile, checked against its build provenance. Kept off PATH:
+          # only the Anvil node tests put it there.
+          archive="$RUNNER_TEMP/foundry.tar.gz"
+          curl -fsSL --retry 3 --retry-all-errors -o "$archive" \
+            "https://github.com/foundry-rs/foundry/releases/download/$FOUNDRY/foundry_${FOUNDRY}_linux_amd64.tar.gz"
+          gh attestation verify "$archive" --repo foundry-rs/foundry
+          mkdir -p ~/.anvil
+          tar -xzf "$archive" -C ~/.anvil anvil
       - &save
-        name: Save node_modules
+        name: Save node_modules and anvil
         if: steps.nm.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -108,7 +103,6 @@ jobs:
     name: JS tests
     runs-on: ubuntu-latest
     env:
-      WITH_ANVIL: "true"
       TS_NODE_TRANSPILE_ONLY: "true" # as in the test:* scripts of package.json
     steps:
       - *checkout
