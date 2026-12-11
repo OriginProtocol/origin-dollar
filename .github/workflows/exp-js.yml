@@ -12,53 +12,7 @@ defaults:
   run:
     working-directory: contracts
 
-env:
-  TS_NODE_TRANSPILE_ONLY: "true"
-
 jobs:
-  # ── Baseline: today's two jobs, without the forge parts (forge fmt and lint-imports move to Build) ──
-  base-lint:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-        with:
-          version: 10
-          run_install: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "22.23.4"
-          cache: "pnpm"
-          cache-dependency-path: contracts/pnpm-lock.yaml
-      - run: pnpm install --frozen-lockfile
-      - run: npx prettier -c "*.js" "scripts/**/*.js" "tasks/**/*.js" "utils/**/*.js"
-      - run: npx prettier -c --plugin=prettier-plugin-solidity "contracts/**/*.sol"
-      - run: pnpm run lint
-      - run: pnpm run typecheck
-
-  base-tests:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-        with:
-          version: 10
-          run_install: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "22.23.4"
-          cache: "pnpm"
-          cache-dependency-path: contracts/pnpm-lock.yaml
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm run test:scripts
-      - run: pnpm run test:tasks
-      - run: pnpm run typecheck
-      - run: pnpm run test:brownie
-      - uses: foundry-rs/foundry-toolchain@v1
-        with:
-          version: v1.7.1
-      - run: pnpm run test:anvil
-
   # ╔══════════════════════════════════════════════════════════════════════════════╗
   # ║  JS / Solidity lint and the JS tests: two jobs, each check a parallel step    ║
   # ╚══════════════════════════════════════════════════════════════════════════════╝
@@ -155,6 +109,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       WITH_ANVIL: "true"
+      TS_NODE_TRANSPILE_ONLY: "true" # as in the test:* scripts of package.json
     steps:
       - *checkout
       - *node
@@ -175,102 +130,3 @@ jobs:
             run: python3 -m unittest discover -s ../brownie/tests -p 'test_*.py'
           - name: Anvil node tests
             run: PATH="$HOME/.anvil:$PATH" node_modules/.bin/mocha --require ts-node/register tasks/test/anvil.js
-
-  # ── Variant: checkout and node_modules restore side by side (key from the API) ──
-  lint-bg:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        id: checkout
-        background: true
-        working-directory: ${{ github.workspace }}
-        env:
-          TOKEN: ${{ github.token }}
-        run: |
-          auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
-          curl -fsSL --max-time 30 -H "$auth" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/archive/$GITHUB_SHA.tar.gz" \
-            | tar -xz --strip-components=1
-      - name: Node 22 and cache key (from the API)
-        id: node
-        working-directory: ${{ github.workspace }}
-        env:
-          TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          bin=$(ls -d "$RUNNER_TOOL_CACHE"/node/22.*/x64/bin | sort -V | tail -1)
-          echo "$bin" >> "$GITHUB_PATH"
-          api() { curl -fsS --max-time 10 -H "Authorization: Bearer $TOKEN" "$@"; }
-          ls=$(api "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/contents/contracts?ref=$GITHUB_SHA")
-          files=$(for f in package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc; do
-            jq -er --arg f "$f" '.[] | select(.name == $f) | .sha' <<< "$ls"; done | sha256sum | cut -c1-16)
-          key="nm-v2-$RUNNER_OS-$RUNNER_ARCH-abi$("$bin/node" -p process.versions.modules)-$files"
-          if [ "${WITH_ANVIL:-}" = true ]; then
-            mk=$(api -H "Accept: application/vnd.github.raw" "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/contents/contracts/Makefile?ref=$GITHUB_SHA")
-            foundry=$(sed -nE 's/^FOUNDRY[[:space:]]*:=[[:space:]]*([^[:space:]#]+).*/\1/p' <<< "$mk")
-            key="$key-anvil-$foundry"
-            echo "foundry=$foundry" >> "$GITHUB_OUTPUT"
-          fi
-          echo "key=$key" >> "$GITHUB_OUTPUT"
-      - name: Restore node_modules
-        id: nm
-        background: true
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            contracts/node_modules
-            ~/.anvil
-          key: ${{ steps.node.outputs.key }}
-      - wait: [checkout, nm]
-      - *install
-      - *save
-      - *lint-checks
-
-  tests-bg:
-    runs-on: ubuntu-latest
-    env:
-      WITH_ANVIL: "true"
-    steps:
-      - name: Checkout
-        id: checkout
-        background: true
-        working-directory: ${{ github.workspace }}
-        env:
-          TOKEN: ${{ github.token }}
-        run: |
-          auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
-          curl -fsSL --max-time 30 -H "$auth" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/archive/$GITHUB_SHA.tar.gz" \
-            | tar -xz --strip-components=1
-      - name: Node 22 and cache key (from the API)
-        id: node
-        working-directory: ${{ github.workspace }}
-        env:
-          TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          bin=$(ls -d "$RUNNER_TOOL_CACHE"/node/22.*/x64/bin | sort -V | tail -1)
-          echo "$bin" >> "$GITHUB_PATH"
-          api() { curl -fsS --max-time 10 -H "Authorization: Bearer $TOKEN" "$@"; }
-          ls=$(api "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/contents/contracts?ref=$GITHUB_SHA")
-          files=$(for f in package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc; do
-            jq -er --arg f "$f" '.[] | select(.name == $f) | .sha' <<< "$ls"; done | sha256sum | cut -c1-16)
-          key="nm-v2-$RUNNER_OS-$RUNNER_ARCH-abi$("$bin/node" -p process.versions.modules)-$files"
-          if [ "${WITH_ANVIL:-}" = true ]; then
-            mk=$(api -H "Accept: application/vnd.github.raw" "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/contents/contracts/Makefile?ref=$GITHUB_SHA")
-            foundry=$(sed -nE 's/^FOUNDRY[[:space:]]*:=[[:space:]]*([^[:space:]#]+).*/\1/p' <<< "$mk")
-            key="$key-anvil-$foundry"
-            echo "foundry=$foundry" >> "$GITHUB_OUTPUT"
-          fi
-          echo "key=$key" >> "$GITHUB_OUTPUT"
-      - name: Restore node_modules
-        id: nm
-        background: true
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            contracts/node_modules
-            ~/.anvil
-          key: ${{ steps.node.outputs.key }}
-      - wait: [checkout, nm]
-      - *install
-      - *save
-      - *test-checks
