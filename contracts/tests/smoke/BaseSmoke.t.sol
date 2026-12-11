@@ -20,13 +20,13 @@ abstract contract BaseSmoke is BaseFork {
     ///      which go stale and revert once the clock runs past their heartbeat. Put the clock back
     ///      afterwards so every suite observes the chain at the timestamp it forked from.
     function _igniteDeployManager() internal {
-        uint256 forkTimestamp = block.timestamp;
+        uint256 forkTimestamp = vm.getBlockTimestamp();
 
         deployManager = new DeployManager();
         deployManager.setUp();
         deployManager.run();
 
-        if (block.timestamp != forkTimestamp) {
+        if (vm.getBlockTimestamp() != forkTimestamp) {
             vm.warp(forkTimestamp);
         }
     }

@@ -68,7 +68,7 @@ abstract contract Smoke_OUSD_Shared_Test is BaseSmoke {
     /// @dev Deal USDC to vault as yield, warp 1 second, then call vault.rebase()
     function _rebase(uint256 yieldUSDC) internal {
         deal(address(usdc), address(ousdVault), usdc.balanceOf(address(ousdVault)) + yieldUSDC);
-        vm.warp(block.timestamp + 1);
+        vm.warp(vm.getBlockTimestamp() + 1);
         vm.prank(governor);
         ousdVault.rebase();
     }

@@ -280,7 +280,7 @@ abstract contract AbstractDeployScript is Base {
         if (govProposal.actions.length == 0) {
             proposalId = NO_GOVERNANCE;
         }
-        resolver.addExecution(name, block.timestamp, proposalId, tsGovernance);
+        resolver.addExecution(name, vm.getBlockTimestamp(), proposalId, tsGovernance);
     }
 
     // ==================== Virtual Hooks (Override in Child Contracts) ==================== //
