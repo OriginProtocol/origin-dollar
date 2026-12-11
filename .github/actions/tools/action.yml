@@ -1,0 +1,138 @@
+name: "Tools"
+description: >-
+  Second half of the toolchain setup. The job has already restored, in the background and before the checkout,
+  the newest tools cache (forge, Solar, Solidity dependencies) and, when it needs solc, the newest solc cache.
+  This action reads the versions from contracts/Makefile, checks that what was restored is exactly what this
+  commit needs, and otherwise installs it and saves it under the exact key.
+
+inputs:
+  tools-key:
+    description: "cache-matched-key of the background restore of the tools cache ('' when nothing was restored)"
+    required: true
+  solc-key:
+    description: "cache-matched-key of the background restore of the solc cache; leave out when the job does not need solc"
+    required: false
+    default: "none"
+
+outputs:
+  tools-key:
+    description: "Exact key of the tools cache for this commit"
+    value: ${{ steps.versions.outputs.tools-key }}
+
+runs:
+  using: "composite"
+  steps:
+    - name: Read toolchain versions
+      id: versions
+      shell: bash
+      working-directory: contracts
+      env:
+        RESTORED_TOOLS: ${{ inputs.tools-key }}
+        RESTORED_SOLC: ${{ inputs.solc-key }}
+      run: |
+        # The Makefile is the single source for the Foundry, Solar and solc versions.
+        read_var() { sed -nE "s/^$1[[:space:]]*:=[[:space:]]*([^[:space:]#]+).*/\1/p" Makefile; }
+        foundry=$(read_var FOUNDRY); solar=$(read_var SOLAR); solc=$(read_var SOLC)
+        if [ -z "$foundry" ] || [ -z "$solar" ] || [ -z "$solc" ]; then
+          echo "::error::FOUNDRY, SOLAR and SOLC must be set in contracts/Makefile"
+          exit 1
+        fi
+        # The key prefixes must match the ones the workflow restores from (tools-v2-forge-<os>-<arch>-, solc-v2-<os>-<arch>-).
+        deps=$({ awk '/^\[/ { in_deps = ($0 == "[dependencies]") } in_deps' foundry.toml; cat soldeer.lock install-deps.sh; } | sha256sum | cut -c1-16)
+        tools_key="tools-v2-forge-$RUNNER_OS-$RUNNER_ARCH-$foundry-${solar/:/-}-deps-$deps"
+        solc_key="solc-v2-$RUNNER_OS-$RUNNER_ARCH-$solc"
+        {
+          echo "foundry=$foundry"
+          echo "tools-key=$tools_key"
+          echo "solc-key=$solc_key"
+          echo "tools-ok=$([ "$RESTORED_TOOLS" = "$tools_key" ] && echo true || echo false)"
+          echo "solc-ok=$([ "$RESTORED_SOLC" = none ] || [ "$RESTORED_SOLC" = "$solc_key" ] && echo true || echo false)"
+        } >> "$GITHUB_OUTPUT"
+        echo "Tools cache: restored '${RESTORED_TOOLS}', expected '$tools_key'"
+        [ "$RESTORED_SOLC" = none ] || echo "solc cache: restored '${RESTORED_SOLC}', expected '$solc_key'"
+        { echo "SOLAR=$solar"; echo "SOLC=$solc"; } >> "$GITHUB_ENV"
+        echo "$HOME/.foundry/bin" >> "$GITHUB_PATH"
+
+    # ── Tools: forge, Solar, dependencies ────────────────────────────────────────
+    # The background restore took the newest cache of the prefix. When that is not the exact key (a version
+    # bump, or another branch saved a newer one), try the exact key, then install.
+    - name: Drop the toolchain restored for another key
+      if: steps.versions.outputs.tools-ok != 'true'
+      shell: bash
+      run: rm -rf ~/.foundry/bin ~/.foundry/solar contracts/dependencies
+    - name: Restore toolchain (exact key)
+      id: tools-exact
+      if: steps.versions.outputs.tools-ok != 'true'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.foundry/bin
+          ~/.foundry/solar
+          contracts/dependencies
+        key: ${{ steps.versions.outputs.tools-key }}
+
+    - name: Install Foundry, Solar and dependencies
+      if: steps.versions.outputs.tools-ok != 'true' && steps.tools-exact.outputs.cache-hit != 'true'
+      shell: bash
+      working-directory: contracts
+      env:
+        FOUNDRY: ${{ steps.versions.outputs.foundry }}
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        rm -rf ~/.foundry/bin ~/.foundry/solar dependencies
+        arch=$([ "$RUNNER_ARCH" = ARM64 ] && echo arm64 || echo amd64)
+        archive="$RUNNER_TEMP/foundry.tar.gz"
+        curl -fsSL --retry 3 --retry-all-errors --retry-delay 20 -o "$archive" \
+          "https://github.com/foundry-rs/foundry/releases/download/$FOUNDRY/foundry_${FOUNDRY}_linux_${arch}.tar.gz"
+        gh attestation verify "$archive" --repo foundry-rs/foundry
+        mkdir -p "$HOME/.foundry/bin"
+        tar -xzf "$archive" -C "$HOME/.foundry/bin"
+        find "$HOME/.foundry/bin" ! -type d ! -name forge -delete
+        export PATH="$HOME/.foundry/bin:$PATH"
+
+        bash install-deps.sh
+        # Compiling only needs the Solidity sources: drop the git history, docs and JS of each dependency.
+        find dependencies -name .git -prune -exec rm -rf {} +
+        find dependencies -type f ! -name '*.sol' -delete
+        find dependencies -type d -empty -delete
+
+        # Download Solar now, so it is part of the cache. The output goes to a throwaway directory.
+        tmp=$(mktemp -d)
+        forge build --use "$SOLAR" contracts/utils/StableMath.sol --out "$tmp/out" --cache-path "$tmp/cache"
+        rm -rf "$tmp"
+
+    - name: Save toolchain
+      if: steps.versions.outputs.tools-ok != 'true' && steps.tools-exact.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.foundry/bin
+          ~/.foundry/solar
+          contracts/dependencies
+        key: ${{ steps.versions.outputs.tools-key }}
+
+    # ── solc: only for the jobs that ask for it ─────────────────────────────────
+    - name: Restore solc (exact key)
+      id: solc-exact
+      if: steps.versions.outputs.solc-ok != 'true'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.svm
+        key: ${{ steps.versions.outputs.solc-key }}
+
+    - name: Install solc
+      if: steps.versions.outputs.solc-ok != 'true' && steps.solc-exact.outputs.cache-hit != 'true'
+      shell: bash
+      working-directory: contracts
+      run: |
+        rm -rf ~/.svm
+        tmp=$(mktemp -d)
+        forge build --use "$SOLC" contracts/utils/StableMath.sol --out "$tmp/out" --cache-path "$tmp/cache"
+        rm -rf "$tmp"
+
+    - name: Save solc
+      if: steps.versions.outputs.solc-ok != 'true' && steps.solc-exact.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.svm
+        key: ${{ steps.versions.outputs.solc-key }}

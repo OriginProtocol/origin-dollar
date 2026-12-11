@@ -1,0 +1,315 @@
+name: exp-forge
+
+# Experiment workflow (branch clement/ci-exp-forge only): variants of the Unit Tests and Build jobs side by side.
+on:
+  push:
+    branches: [clement/ci-exp-forge]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # 'false' freezes the build caches, so that reruns of one commit all measure the same scenario.
+  EXP_SAVE: "true"
+
+defaults:
+  run:
+    shell: bash
+    working-directory: contracts
+
+jobs:
+  # ── Baselines: the shape of commit a74e6902f ────────────────────────────────
+  unit-base:
+    name: unit-base
+    runs-on: ubuntu-latest
+    steps:
+      - &checkout-tarball
+        name: Checkout
+        working-directory: ${{ github.workspace }}
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+          curl -fsSL --max-time 30 -H "$auth" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/archive/$GITHUB_SHA.tar.gz" \
+            | tar -xz --strip-components=1 && exit 0
+          echo "::warning::Tarball checkout failed, falling back to git fetch"
+          git -c init.defaultBranch=main init -q .
+          git -c "http.extraheader=$auth" fetch -q --depth 1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$GITHUB_SHA"
+          git checkout -q -f FETCH_HEAD
+      - name: Setup environment
+        uses: ./.github/actions/setup-base
+      - name: Run unit tests
+        run: forge test --use "$SOLAR" --summary -vvv --mp 'tests/unit/**'
+      - name: Pinned storage layouts
+        run: node --test scripts/test/layout-pinned.test.js
+
+  build-base:
+    name: build-base
+    runs-on: ubuntu-latest
+    steps:
+      - *checkout-tarball
+      - name: Setup environment
+        uses: ./.github/actions/setup-base
+      - name: Compile everything (Solar) and check the contract sizes (solc)
+        run: |
+          forge build --use "$SOLAR" > "$RUNNER_TEMP/solar-build.log" 2>&1 &
+          sizes=0
+          forge build --use "$SOLC" --sizes --out out-solc --cache-path cache-solc \
+            --skip "test/**" --skip "tests/**" --skip "script/**" --skip "scripts/**" || sizes=$?
+          solar=0
+          wait $! || solar=$?
+          cat "$RUNNER_TEMP/solar-build.log"
+          [ "$solar" = 0 ] && [ "$sizes" = 0 ]
+
+  # ── Unit test variants ──────────────────────────────────────────────────────
+  unit:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: unit-bg, cache: false, checkout: tarball, layout: true, mp: "tests/unit/**", nmp: "" }
+          - { name: unit-bgc, cache: true, checkout: tarball, layout: true, mp: "tests/unit/**", nmp: "" }
+          - { name: unit-bgc-git, cache: true, checkout: git, layout: true, mp: "tests/unit/**", nmp: "" }
+          - { name: s2-a, cache: true, checkout: tarball, layout: true, mp: "tests/unit/strategies/**", nmp: "" }
+          - { name: s2-b, cache: true, checkout: tarball, layout: false, mp: "tests/unit/**", nmp: "tests/unit/strategies/**" }
+          - { name: s3-a, cache: true, checkout: tarball, layout: true, mp: "tests/unit/strategies/CompoundingStakingStrategy/**", nmp: "" }
+          - { name: s3-b, cache: true, checkout: tarball, layout: false, mp: "tests/unit/{vault,token}/**", nmp: "" }
+          - { name: s3-c, cache: true, checkout: tarball, layout: false, mp: "tests/unit/**", nmp: "tests/unit/{strategies/CompoundingStakingStrategy,vault,token}/**" }
+    steps:
+      # Restores start before the checkout. The exact keys depend on files of the repository, so take the
+      # newest cache of each prefix; the Tools action checks the match once the repository is there.
+      - &restore-tools
+        name: Restore toolchain (newest)
+        id: tools
+        background: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.foundry/bin
+            ~/.foundry/solar
+            contracts/dependencies
+          key: tools-v2-forge-${{ runner.os }}-${{ runner.arch }}-
+          restore-keys: tools-v2-forge-${{ runner.os }}-${{ runner.arch }}-
+      - name: Restore build cache (newest)
+        id: build-cache
+        if: matrix.cache
+        background: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            contracts/out
+            contracts/cache
+          key: forge-${{ matrix.name }}-v1-${{ runner.os }}-
+          restore-keys: forge-${{ matrix.name }}-v1-${{ runner.os }}-
+
+      - name: Checkout (tarball)
+        if: matrix.checkout == 'tarball'
+        working-directory: ${{ github.workspace }}
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+          curl -fsSL --max-time 30 -H "$auth" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/archive/$GITHUB_SHA.tar.gz" \
+            | tar -xz --strip-components=1 && exit 0
+          echo "::warning::Tarball checkout failed, falling back to git fetch"
+          git -c init.defaultBranch=main init -q .
+          git -c "http.extraheader=$auth" fetch -q --depth 1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$GITHUB_SHA"
+          git checkout -q -f FETCH_HEAD
+      - name: Checkout (git)
+        if: matrix.checkout == 'git'
+        working-directory: ${{ github.workspace }}
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+          git -c init.defaultBranch=main init -q .
+          git -c "http.extraheader=$auth" fetch -q --depth 1 --no-tags "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$GITHUB_SHA"
+          git checkout -q -f FETCH_HEAD
+
+      - name: Wait for the restores
+        wait-all:
+      - name: Toolchain
+        uses: ./.github/actions/tools
+        with:
+          tools-key: ${{ steps.tools.outputs.cache-matched-key }}
+
+      - name: Run unit tests
+        id: test
+        env:
+          MP: ${{ matrix.mp }}
+          NMP: ${{ matrix.nmp }}
+        run: |
+          echo "Build cache restored: '${{ steps.build-cache.outputs.cache-matched-key }}'"
+          args=(--mp "$MP"); [ -z "$NMP" ] || args+=(--nmp "$NMP")
+          forge test --use "$SOLAR" --summary -vvv "${args[@]}" 2>&1 | tee "$RUNNER_TEMP/test.log"
+          if grep -q '^Compiling' "$RUNNER_TEMP/test.log"; then echo "compiled=true" >> "$GITHUB_OUTPUT"; fi
+          grep -E '^Ran [0-9]+ test suites' "$RUNNER_TEMP/test.log"
+
+      - name: Prune stale artifacts
+        if: matrix.cache
+        run: python3 -I ../.github/scripts/prune-forge-out.py out cache/solidity-files-cache.json
+      - name: Save build cache
+        if: matrix.cache && steps.test.outputs.compiled == 'true' && env.EXP_SAVE == 'true'
+        background: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            contracts/out
+            contracts/cache
+          key: forge-${{ matrix.name }}-v1-${{ runner.os }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Pinned storage layouts
+        if: matrix.layout
+        run: node --test scripts/test/layout-pinned.test.js
+
+  # ── Build variants ──────────────────────────────────────────────────────────
+  # Size gate alone (solc): skipped when a cache exists for the exact hash of its inputs, else incremental.
+  build-sizes:
+    name: build-sizes
+    runs-on: ubuntu-latest
+    steps:
+      - *restore-tools
+      - &restore-solc
+        name: Restore solc (newest)
+        id: solc
+        background: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.svm
+          key: solc-v2-${{ runner.os }}-${{ runner.arch }}-
+          restore-keys: solc-v2-${{ runner.os }}-${{ runner.arch }}-
+      - &restore-sizes
+        name: Restore size gate cache (newest)
+        id: sizes-cache
+        background: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            contracts/out-solc
+            contracts/cache-solc
+          key: sizes-v1-${{ runner.os }}-
+          restore-keys: sizes-v1-${{ runner.os }}-
+      - *checkout-tarball
+      - name: Wait for the restores
+        wait-all:
+      - &tools-solc
+        name: Toolchain
+        uses: ./.github/actions/tools
+        with:
+          tools-key: ${{ steps.tools.outputs.cache-matched-key }}
+          solc-key: ${{ steps.solc.outputs.cache-matched-key }}
+      - &sizes-key
+        name: Size gate inputs
+        id: sizes
+        env:
+          INPUTS: ${{ hashFiles('contracts/contracts/**', 'contracts/lib/**', 'contracts/foundry.toml', 'contracts/soldeer.lock', 'contracts/install-deps.sh') }}
+          RESTORED: ${{ steps.sizes-cache.outputs.cache-matched-key }}
+        run: |
+          forge_version=$(forge --version | sed -n 's/^forge Version: //p')
+          key="sizes-v1-$RUNNER_OS-solc-$SOLC-forge-$forge_version-${INPUTS:0:24}"
+          echo "key=$key" >> "$GITHUB_OUTPUT"
+          if [ "$RESTORED" = "$key" ]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "The size gate already passed for these exact inputs ($key): skipped"
+          fi
+      - &sizes-run
+        name: Contract sizes (solc)
+        if: steps.sizes.outputs.skip != 'true'
+        run: |
+          forge build --use "$SOLC" --sizes --out out-solc --cache-path cache-solc \
+            --skip "test/**" --skip "tests/**" --skip "script/**" --skip "scripts/**"
+      - &sizes-save
+        name: Save size gate cache
+        if: steps.sizes.outputs.skip != 'true' && env.EXP_SAVE == 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            contracts/out-solc
+            contracts/cache-solc
+          key: ${{ steps.sizes.outputs.key }}
+
+  # Full Solar build alone, with its own build cache.
+  build-solar:
+    name: build-solar
+    runs-on: ubuntu-latest
+    steps:
+      - *restore-tools
+      - &restore-all
+        name: Restore Solar build cache (newest)
+        id: all-cache
+        background: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            contracts/out
+            contracts/cache
+          key: forge-all-v1-${{ runner.os }}-
+          restore-keys: forge-all-v1-${{ runner.os }}-
+      - *checkout-tarball
+      - name: Wait for the restores
+        wait-all:
+      - name: Toolchain
+        uses: ./.github/actions/tools
+        with:
+          tools-key: ${{ steps.tools.outputs.cache-matched-key }}
+      - &solar-build
+        name: Compile everything (Solar)
+        id: solar
+        run: |
+          forge build --use "$SOLAR" 2>&1 | tee "$RUNNER_TEMP/build.log"
+          if grep -q '^Compiling' "$RUNNER_TEMP/build.log"; then echo "compiled=true" >> "$GITHUB_OUTPUT"; fi
+          python3 -I ../.github/scripts/prune-forge-out.py out cache/solidity-files-cache.json
+      - &solar-save
+        name: Save Solar build cache
+        if: steps.solar.outputs.compiled == 'true' && env.EXP_SAVE == 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            contracts/out
+            contracts/cache
+          key: forge-all-v1-${{ runner.os }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+  # Both in one job: the size gate runs as a background step next to the Solar build.
+  build-one:
+    name: build-one
+    runs-on: ubuntu-latest
+    steps:
+      - *restore-tools
+      - *restore-solc
+      - *restore-sizes
+      - name: Restore Solar build cache (newest)
+        id: all-cache
+        background: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            contracts/out
+            contracts/cache
+          key: forge-one-v1-${{ runner.os }}-
+          restore-keys: forge-one-v1-${{ runner.os }}-
+      - *checkout-tarball
+      - name: Wait for the restores
+        wait-all:
+      - *tools-solc
+      - *sizes-key
+      - name: Contract sizes (solc)
+        id: sizes-run
+        if: steps.sizes.outputs.skip != 'true'
+        background: true
+        run: |
+          forge build --use "$SOLC" --sizes --out out-solc --cache-path cache-solc \
+            --skip "test/**" --skip "tests/**" --skip "script/**" --skip "scripts/**"
+      - *solar-build
+      - name: Wait for the size gate
+        wait-all:
+      - *sizes-save
+      - name: Save Solar build cache
+        if: steps.solar.outputs.compiled == 'true' && env.EXP_SAVE == 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            contracts/out
+            contracts/cache
+          key: forge-one-v1-${{ runner.os }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}

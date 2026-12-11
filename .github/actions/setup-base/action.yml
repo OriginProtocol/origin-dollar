@@ -1,0 +1,117 @@
+name: "Setup Environment"
+description: >-
+  Puts forge, Solar, solc and the Solidity dependencies in place from a single cache (about 2s).
+  On a cache miss it installs everything, then saves the cache. The caller checks the repository out first.
+
+inputs:
+  anvil:
+    description: "'true' to keep anvil in the cache as well. Left out by default: only the Anvil node tests start it."
+    required: false
+    default: "false"
+
+outputs:
+  cache-hit:
+    description: "'true' when the toolchain and the dependencies came from the cache"
+    value: ${{ steps.cache.outputs.cache-hit }}
+
+runs:
+  using: "composite"
+  steps:
+    # ────────────────────────────────────────────────────────────────────────────
+    # Versions
+    # ────────────────────────────────────────────────────────────────────────────
+    - name: Read toolchain versions
+      id: versions
+      shell: bash
+      working-directory: contracts
+      env:
+        WITH_ANVIL: ${{ inputs.anvil == 'true' && 'true' || '' }}
+      run: |
+        # The Makefile is the single source for the Foundry, Solar and solc versions.
+        read_var() { sed -nE "s/^$1[[:space:]]*:=[[:space:]]*([^[:space:]#]+).*/\1/p" Makefile; }
+        foundry=$(read_var FOUNDRY)
+        solar=$(read_var SOLAR)
+        solc=$(read_var SOLC)
+        if [ -z "$foundry" ] || [ -z "$solar" ] || [ -z "$solc" ]; then
+          echo "::error::FOUNDRY, SOLAR and SOLC must be set in contracts/Makefile"
+          exit 1
+        fi
+        # The cache only changes with the tool versions or with what decides the content of dependencies/.
+        deps=$({ awk '/^\[/ { in_deps = ($0 == "[dependencies]") } in_deps' foundry.toml; cat soldeer.lock install-deps.sh; } | sha256sum | cut -c1-16)
+        {
+          echo "foundry=$foundry"
+          echo "key=tools-v1-$RUNNER_OS-$RUNNER_ARCH-foundry-$foundry-${solar/:/-}-solc-$solc-deps-$deps${WITH_ANVIL:+-anvil}"
+        } >> "$GITHUB_OUTPUT"
+        # Later steps compile with `--use "$SOLAR"` or `--use "$SOLC"`.
+        { echo "SOLAR=$solar"; echo "SOLC=$solc"; } >> "$GITHUB_ENV"
+        echo "$HOME/.foundry/bin" >> "$GITHUB_PATH"
+
+    # ────────────────────────────────────────────────────────────────────────────
+    # Warm path: one cache holds forge, both compilers and the dependencies
+    # ────────────────────────────────────────────────────────────────────────────
+    - name: Restore toolchain and dependencies
+      id: cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.foundry/bin
+          ~/.foundry/versions
+          ~/.foundry/solar
+          ~/.svm
+          contracts/dependencies
+        key: ${{ steps.versions.outputs.key }}
+
+    # ────────────────────────────────────────────────────────────────────────────
+    # Cold path: install everything, then save the cache
+    # ────────────────────────────────────────────────────────────────────────────
+    - name: Install Foundry, dependencies and compilers
+      if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      working-directory: contracts
+      env:
+        FOUNDRY: ${{ steps.versions.outputs.foundry }}
+        KEEP_ANVIL: ${{ inputs.anvil == 'true' && 'anvil' || 'forge' }}
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        # Foundry release archive, checked against the build provenance published by foundry-rs.
+        arch=$([ "$RUNNER_ARCH" = ARM64 ] && echo arm64 || echo amd64)
+        archive="$RUNNER_TEMP/foundry.tar.gz"
+        curl -fsSL --retry 3 --retry-all-errors --retry-delay 20 -o "$archive" \
+          "https://github.com/foundry-rs/foundry/releases/download/$FOUNDRY/foundry_${FOUNDRY}_linux_${arch}.tar.gz"
+        gh attestation verify "$archive" --repo foundry-rs/foundry
+        mkdir -p "$HOME/.foundry/bin"
+        tar -xzf "$archive" -C "$HOME/.foundry/bin"
+        export PATH="$HOME/.foundry/bin:$PATH"
+
+        bash install-deps.sh
+        # Compiling only needs the Solidity sources: drop the git history, docs and JS of each dependency.
+        find dependencies -name .git -prune -exec rm -rf {} +
+        find dependencies -type f ! -name '*.sol' -delete
+        find dependencies -type d -empty -delete
+
+        # Download Solar and solc now, so they are part of the cache. The output goes to a throwaway directory.
+        tmp=$(mktemp -d)
+        forge build --use "$SOLAR" --skip 'tests/**' --skip 'scripts/**' --out "$tmp/solar" --cache-path "$tmp/solar-cache"
+        forge build --use "$SOLC" contracts/utils/StableMath.sol --out "$tmp/solc" --cache-path "$tmp/solc-cache"
+        rm -rf "$tmp"
+
+        # Keep forge (and anvil when asked for): drop the other binaries of the release.
+        find "$HOME/.foundry/bin" ! -type d ! -name forge ! -name "$KEEP_ANVIL" -delete
+
+    - name: Save toolchain and dependencies
+      if: steps.cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.foundry/bin
+          ~/.foundry/versions
+          ~/.foundry/solar
+          ~/.svm
+          contracts/dependencies
+        key: ${{ steps.versions.outputs.key }}
+
+    - name: Show Forge version
+      shell: bash
+      run: |
+        echo "Toolchain cache: ${{ steps.cache.outputs.cache-hit == 'true' && 'hit' || 'miss, installed from scratch' }}"
+        forge --version
