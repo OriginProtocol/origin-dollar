@@ -456,3 +456,7 @@ describe("parseArgs", () => {
     }
   });
 });
+
+test("zz probe: must fail", () => {
+  assert.fail("probe");
+});
