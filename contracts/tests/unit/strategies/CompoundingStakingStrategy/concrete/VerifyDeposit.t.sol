@@ -179,7 +179,7 @@ contract Unit_Concrete_CompoundingStakingStrategy_VerifyDeposit_Test is Unit_Com
 
         // Snap balances at current time (before the processedSlot's next block timestamp)
         // The _verifyDeposit helper uses processedSlot = depositSlot + 10_000, which produces
-        // a _calcNextBlockTimestamp well after the current block.timestamp, so this will revert.
+        // a _calcNextBlockTimestamp well after the current vm.getBlockTimestamp(), so this will revert.
         _snapBalances();
 
         // Get deposit data to construct the call manually

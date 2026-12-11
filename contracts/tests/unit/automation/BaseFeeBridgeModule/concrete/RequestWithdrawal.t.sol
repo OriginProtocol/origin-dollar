@@ -26,7 +26,7 @@ contract Unit_Concrete_BaseFeeBridgeModule_RequestWithdrawal_Test is Unit_BaseFe
 
         assertTrue(module.hasPendingRequest());
         assertEq(module.pendingRequestId(), 0);
-        assertEq(module.lastRequestAt(), block.timestamp);
+        assertEq(module.lastRequestAt(), vm.getBlockTimestamp());
     }
 
     function test_requestWithdrawal_tracksVaultRequestId() public {

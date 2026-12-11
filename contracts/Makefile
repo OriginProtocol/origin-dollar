@@ -33,6 +33,44 @@ DESCRIPTORS     := node scripts/create-deployment-descriptors.js
 CLEAR_BROADCAST := rm -rf broadcast/DeployManager.s.sol
 
 # ╔══════════════════════════════════════════════════════════════════════════════╗
+# ║                                 COMPILERS                                    ║
+# ╚══════════════════════════════════════════════════════════════════════════════╝
+
+# Build, test, coverage and gas run on Solar (a full build takes a few seconds). Anything that deploys or
+# simulates a deployment runs on solc: that is the bytecode that goes on-chain and gets verified.
+SOLAR           := solar:0.3.1
+SOLC            := 0.8.28
+
+# Foundry release used by `make install` and by CI. CI reads FOUNDRY, SOLAR and SOLC from this file
+# (.github/actions/setup), so this is the only place to bump them.
+FOUNDRY         := v1.10.1
+
+# FOUNDRY_SOLC / DAPP_SOLC from the shell or .env override `--use`, so never pass them to forge.
+unexport FOUNDRY_SOLC FOUNDRY_SOLC_VERSION DAPP_SOLC DAPP_SOLC_VERSION
+
+# out/ and cache/ are shared by both compilers, and forge reuses artifacts built by the other one.
+# OUT_COMPILERS lists the compilers that built out/, named like `--use` ("0.8.28", "solar:0.3.1").
+OUT_COMPILERS   = grep -rhoE --include='*.json' '[0-9]+\.[0-9]+\.[0-9]+\+commit\.[0-9a-f]+(\.solar\.[0-9]+\.[0-9]+\.[0-9]+)?' out 2>/dev/null \
+                  | sed -E 's/.*\.solar\./solar:/; s/\+commit\..*//' | sort -u
+
+# Wipe out/ and cache/ if they hold artifacts from any compiler other than $(1).
+define fresh-out
+	@if $(OUT_COMPILERS) | grep -qvxF '$(1)'; then \
+		echo "out/ holds artifacts from another compiler than $(1): removing out/ and cache/"; \
+		rm -rf out cache; \
+	fi
+endef
+
+# Deployments: always start from scratch, build with solc, and refuse to go on if out/ holds anything else.
+define build-solc
+	rm -rf out cache
+	forge build --use $(SOLC) $(DEPLOY_BUILD)
+	@found="$$($(OUT_COMPILERS))"; if [ "$$found" != "$(SOLC)" ]; then \
+		echo "ERROR: out/ must be built by solc $(SOLC) only, found: $$found"; exit 1; \
+	fi
+endef
+
+# ╔══════════════════════════════════════════════════════════════════════════════╗
 # ║                                  DEFAULT                                     ║
 # ╚══════════════════════════════════════════════════════════════════════════════╝
 
@@ -41,7 +79,7 @@ default:
 	$(MAKE) build
 
 install:
-	foundryup --version v1.8.3
+	foundryup --install $(FOUNDRY)
 	forge soldeer install
 	./install-deps.sh
 	pnpm i
@@ -64,7 +102,8 @@ clean-all: clean
 
 # Build everything: make build
 build:
-	forge build
+	$(call fresh-out,$(SOLAR))
+	forge build --use $(SOLAR)
 
 # Prefer targeted builds while iterating: compiling only the subtree you need
 # can reduce compilation time significantly by avoiding unrelated sources.
@@ -77,7 +116,8 @@ build:
 #   make build-tests-smoke -> forge build tests/smoke/
 #   make build-scripts     -> forge build scripts/
 build-%:
-	forge build $(subst -,/,$*)/
+	$(call fresh-out,$(SOLAR))
+	forge build --use $(SOLAR) $(subst -,/,$*)/
 
 # ╔══════════════════════════════════════════════════════════════════════════════╗
 # ║                                   TESTS                                      ║
@@ -85,7 +125,8 @@ build-%:
 
 # Base test command
 test-base:
-	forge test --summary -vvv
+	$(call fresh-out,$(SOLAR))
+	forge test --use $(SOLAR) --summary -vvv
 
 # Run all tests
 test:
@@ -107,23 +148,28 @@ test-c-%:
 #   make test-smoke              -> run all smoke tests
 #   make test-smoke-base         -> run smoke tests for base
 test-unit:
-	forge build contracts/ tests/unit/ tests/mocks/
+	$(call fresh-out,$(SOLAR))
+	forge build --use $(SOLAR) contracts/ tests/unit/ tests/mocks/
 	FOUNDRY_MATCH_PATH='tests/unit/**' $(MAKE) test-base
 
 test-fork:
-	forge build contracts/ tests/fork/ tests/mocks/
+	$(call fresh-out,$(SOLAR))
+	forge build --use $(SOLAR) contracts/ tests/fork/ tests/mocks/
 	FOUNDRY_MATCH_PATH='tests/fork/**' $(MAKE) test-base
 
 test-fork-%:
-	forge build contracts/ tests/fork/$*/ tests/mocks/
+	$(call fresh-out,$(SOLAR))
+	forge build --use $(SOLAR) contracts/ tests/fork/$*/ tests/mocks/
 	FOUNDRY_MATCH_PATH='tests/fork/$*/**' $(MAKE) test-base
 
 test-smoke:
-	forge build contracts/ tests/smoke/ scripts/ tests/mocks/
+	$(call fresh-out,$(SOLAR))
+	forge build --use $(SOLAR) contracts/ tests/smoke/ scripts/ tests/mocks/
 	FOUNDRY_MATCH_PATH='tests/smoke/**' $(MAKE) test-base
 
 test-smoke-%:
-	forge build contracts/ tests/smoke/$*/ scripts/ tests/mocks/
+	$(call fresh-out,$(SOLAR))
+	forge build --use $(SOLAR) contracts/ tests/smoke/$*/ scripts/ tests/mocks/
 	FOUNDRY_MATCH_PATH='tests/smoke/$*/**' $(MAKE) test-base
 
 # CI entry point for the fork and smoke suites: make test-ci-fork-mainnet, make test-ci-smoke-base...
@@ -146,7 +192,8 @@ test-ci-%:
 # ╚══════════════════════════════════════════════════════════════════════════════╝
 
 coverage:
-	forge coverage --report lcov
+	$(call fresh-out,$(SOLAR))
+	forge coverage --use $(SOLAR) --report lcov
 
 coverage-html: coverage
 	genhtml ./lcov.info -o coverage --branch-coverage
@@ -156,10 +203,12 @@ coverage-html: coverage
 # ╚══════════════════════════════════════════════════════════════════════════════╝
 
 gas:
-	forge test --gas-report
+	$(call fresh-out,$(SOLAR))
+	forge test --use $(SOLAR) --gas-report
 
 snapshot:
-	forge snapshot
+	$(call fresh-out,$(SOLAR))
+	forge snapshot --use $(SOLAR)
 
 # ╔══════════════════════════════════════════════════════════════════════════════╗
 # ║                                  DEPLOY                                      ║
@@ -170,23 +219,23 @@ snapshot:
 #   make deploy-base             -> deploy to base with verification
 #   make deploy-local            -> deploy to local node (no verification)
 deploy-mainnet:
-	forge build $(DEPLOY_BUILD)
+	$(build-solc)
 	$(CLEAR_BROADCAST)/1
-	@forge script $(DEPLOY_SCRIPT) --rpc-url $(MAINNET_PROVIDER_URL) $(DEPLOY_BASE) --verify -vvvv; rc=$$?; $(DESCRIPTORS) --chain-id 1 || exit 1; exit $$rc
+	@forge script $(DEPLOY_SCRIPT) --use $(SOLC) --rpc-url $(MAINNET_PROVIDER_URL) $(DEPLOY_BASE) --verify -vvvv; rc=$$?; $(DESCRIPTORS) --chain-id 1 || exit 1; exit $$rc
 
 deploy-base:
-	forge build $(DEPLOY_BUILD)
+	$(build-solc)
 	$(CLEAR_BROADCAST)/8453
-	@forge script $(DEPLOY_SCRIPT) --rpc-url $(BASE_PROVIDER_URL) $(DEPLOY_BASE) --verify -vvvv; rc=$$?; $(DESCRIPTORS) --chain-id 8453 || exit 1; exit $$rc
+	@forge script $(DEPLOY_SCRIPT) --use $(SOLC) --rpc-url $(BASE_PROVIDER_URL) $(DEPLOY_BASE) --verify -vvvv; rc=$$?; $(DESCRIPTORS) --chain-id 8453 || exit 1; exit $$rc
 
 deploy-hyperevm:
-	forge build $(DEPLOY_BUILD)
+	$(build-solc)
 	$(CLEAR_BROADCAST)/999
-	@forge script $(DEPLOY_SCRIPT) --rpc-url $(HYPEREVM_PROVIDER_URL) $(DEPLOY_BASE) --verify -vvvv; rc=$$?; $(DESCRIPTORS) --chain-id 999 || exit 1; exit $$rc
+	@forge script $(DEPLOY_SCRIPT) --use $(SOLC) --rpc-url $(HYPEREVM_PROVIDER_URL) $(DEPLOY_BASE) --verify -vvvv; rc=$$?; $(DESCRIPTORS) --chain-id 999 || exit 1; exit $$rc
 
 deploy-local:
-	forge build $(DEPLOY_BUILD)
-	@forge script $(DEPLOY_SCRIPT) --rpc-url $(LOCAL_URL) $(DEPLOY_BASE) -vvvv
+	$(build-solc)
+	@forge script $(DEPLOY_SCRIPT) --use $(SOLC) --rpc-url $(LOCAL_URL) $(DEPLOY_BASE) -vvvv
 
 # ╔══════════════════════════════════════════════════════════════════════════════╗
 # ║                                 SIMULATE                                     ║
@@ -200,8 +249,8 @@ NETWORK ?= mainnet
 RPC_URL = $(if $(filter base,$(NETWORK)),$(BASE_PROVIDER_URL),$(if $(filter hyperevm,$(NETWORK)),$(HYPEREVM_PROVIDER_URL),$(MAINNET_PROVIDER_URL)))
 
 simulate:
-	forge build $(DEPLOY_BUILD)
-	@forge script $(DEPLOY_SCRIPT) --fork-url $(RPC_URL) -vvvv
+	$(build-solc)
+	@forge script $(DEPLOY_SCRIPT) --use $(SOLC) --fork-url $(RPC_URL) -vvvv
 
 # ╔══════════════════════════════════════════════════════════════════════════════╗
 # ║                            UPDATE DEPLOYMENTS                                ║

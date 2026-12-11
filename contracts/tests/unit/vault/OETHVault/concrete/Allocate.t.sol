@@ -109,7 +109,7 @@ contract Unit_Concrete_OETHVault_Allocate_Test is Unit_OETHVault_Shared_Test {
 
         vm.prank(daniel);
         oethVault.requestWithdrawal(10e18);
-        vm.warp(block.timestamp + DELAY_PERIOD);
+        vm.warp(vm.getBlockTimestamp() + DELAY_PERIOD);
 
         // Strategist withdraws 10 WETH from strategy to vault for the claim
         vm.prank(strategist);
@@ -149,7 +149,7 @@ contract Unit_Concrete_OETHVault_Allocate_Test is Unit_OETHVault_Shared_Test {
 
         vm.prank(daniel);
         oethVault.requestWithdrawal(10e18);
-        vm.warp(block.timestamp + DELAY_PERIOD);
+        vm.warp(vm.getBlockTimestamp() + DELAY_PERIOD);
 
         // Withdraw 10 WETH from strategy for claim
         vm.prank(strategist);

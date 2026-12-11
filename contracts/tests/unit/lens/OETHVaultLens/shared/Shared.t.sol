@@ -29,7 +29,7 @@ abstract contract Unit_OETHVaultLens_Shared_Test is Base {
 
     function setUp() public virtual override {
         super.setUp();
-        // block.timestamp must exceed MAX_VERIFIED_BALANCE_AGE so a zero
+        // vm.getBlockTimestamp() must exceed MAX_VERIFIED_BALANCE_AGE so a zero
         // lastVerifiedBalanceTimestamp counts as stale.
         vm.warp(7 days);
         _deployMockContracts();
@@ -57,7 +57,7 @@ abstract contract Unit_OETHVaultLens_Shared_Test is Base {
     function _configureContracts() internal {
         mockVault.setTotalValue(100e18);
         mockOToken.setTotalSupply(100e18);
-        mockStrategy.setLastVerifiedBalanceTimestamp(uint64(block.timestamp));
+        mockStrategy.setLastVerifiedBalanceTimestamp(uint64(vm.getBlockTimestamp()));
     }
 
     function label() public {

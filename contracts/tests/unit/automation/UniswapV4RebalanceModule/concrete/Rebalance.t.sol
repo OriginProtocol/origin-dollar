@@ -165,7 +165,7 @@ contract Unit_Concrete_UniswapV4RebalanceModule_Rebalance_Test is Unit_UniswapV4
         return abi.encodeWithSelector(
             IPositionManager.modifyLiquidities.selector,
             abi.encode(abi.encodePacked(action, uint8(0x12), uint8(0x12)), params),
-            block.timestamp
+            vm.getBlockTimestamp()
         );
     }
 }

@@ -58,7 +58,7 @@ contract Unit_Fuzz_OUSDVault_Mint_Test is Unit_Shared_Test {
         vm.prank(alice);
         ousdVault.requestWithdrawal(ousdBal);
 
-        vm.warp(block.timestamp + DELAY_PERIOD);
+        vm.warp(vm.getBlockTimestamp() + DELAY_PERIOD);
 
         // Request ID is 0 for matt, 1 for josh (from setUp drain), 2 for alice
         // Actually in setUp: matt and josh each get 100e6 minted but no withdrawal.
@@ -93,7 +93,7 @@ contract Unit_Fuzz_OUSDVault_Mint_Test is Unit_Shared_Test {
         vm.prank(alice);
         ousdVault.requestWithdrawal(ousdAmt);
 
-        vm.warp(block.timestamp + DELAY_PERIOD);
+        vm.warp(vm.getBlockTimestamp() + DELAY_PERIOD);
 
         uint256 usdcBefore = usdc.balanceOf(alice);
         vm.prank(alice);

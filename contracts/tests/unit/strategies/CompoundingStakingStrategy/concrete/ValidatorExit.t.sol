@@ -191,7 +191,7 @@ contract Unit_Concrete_CompoundingStakingStrategy_ValidatorExit_Test is Unit_Com
 
     function _activateValidator(uint256 index) internal {
         // Advance time past snap delay
-        vm.warp(block.timestamp + 500);
+        vm.warp(vm.getBlockTimestamp() + 500);
         _snapBalances();
 
         // verifyBalances with 1 verified validator - default balance is 33 ETH (> 32.25)

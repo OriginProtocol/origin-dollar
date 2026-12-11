@@ -88,14 +88,14 @@ contract Unit_Concrete_CrossChainMasterStrategy_Withdraw_Test is Unit_CrossChain
         crossChainMasterStrategy.deposit(address(mockUsdc), 5_000_000e6);
 
         uint64 nonce = crossChainMasterStrategy.lastTransferNonce();
-        _sendBalanceCheck(nonce, 5_005_000e6, true, block.timestamp);
+        _sendBalanceCheck(nonce, 5_005_000e6, true, vm.getBlockTimestamp());
 
         _mintUsdc(address(crossChainMasterStrategy), 5_000_000e6);
         vm.prank(address(ousdVault));
         crossChainMasterStrategy.deposit(address(mockUsdc), 5_000_000e6);
 
         nonce = crossChainMasterStrategy.lastTransferNonce();
-        _sendBalanceCheck(nonce, 10_005_000e6, true, block.timestamp);
+        _sendBalanceCheck(nonce, 10_005_000e6, true, vm.getBlockTimestamp());
 
         assertGt(crossChainMasterStrategy.remoteStrategyBalance(), 10_000_001e6);
 

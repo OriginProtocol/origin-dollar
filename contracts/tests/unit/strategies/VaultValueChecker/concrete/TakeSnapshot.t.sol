@@ -11,13 +11,13 @@ contract Unit_Concrete_VaultValueChecker_TakeSnapshot_Test is Unit_VaultValueChe
         (uint256 vaultValue, uint256 totalSupply, uint256 time) = ousdChecker.snapshots(alice);
         assertEq(vaultValue, 100e18);
         assertEq(totalSupply, 90e18);
-        assertEq(time, block.timestamp);
+        assertEq(time, vm.getBlockTimestamp());
     }
 
     function test_takeSnapshot_overwritesPreviousSnapshot() public {
         _takeSnapshotAs(alice, 100e18, 90e18);
 
-        vm.warp(block.timestamp + 60);
+        vm.warp(vm.getBlockTimestamp() + 60);
 
         _setVaultState(200e18, 180e18);
         vm.prank(alice);
@@ -26,7 +26,7 @@ contract Unit_Concrete_VaultValueChecker_TakeSnapshot_Test is Unit_VaultValueChe
         (uint256 vaultValue, uint256 totalSupply, uint256 time) = ousdChecker.snapshots(alice);
         assertEq(vaultValue, 200e18);
         assertEq(totalSupply, 180e18);
-        assertEq(time, block.timestamp);
+        assertEq(time, vm.getBlockTimestamp());
     }
 
     function test_takeSnapshot_perUserIsolation() public {

@@ -136,7 +136,7 @@ contract Unit_Concrete_CrossChainRemoteStrategy_ProcessWithdrawMessage_Test is
 
     function test_processWithdrawMessage_handleReceiveMessage_unknownType() public {
         // Send a balance check message (type 3) which remote doesn't handle
-        bytes memory payload = CrossChainStrategyHelper.encodeBalanceCheckMessage(1, 100e6, false, block.timestamp);
+        bytes memory payload = CrossChainStrategyHelper.encodeBalanceCheckMessage(1, 100e6, false, vm.getBlockTimestamp());
 
         vm.prank(address(cctpMessageTransmitterMock));
         vm.expectRevert("Unknown message type");

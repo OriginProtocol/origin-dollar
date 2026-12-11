@@ -263,7 +263,7 @@ contract Unit_Concrete_OUSDVault_Rebase_Test is Unit_Shared_Test {
         uint256 supplyBefore = ousd.totalSupply();
 
         // Advance only 1 hour — much less than 1 day drip duration
-        vm.warp(block.timestamp + 1 hours);
+        vm.warp(vm.getBlockTimestamp() + 1 hours);
         vm.prank(governor);
         ousdVault.rebase();
 
@@ -284,7 +284,7 @@ contract Unit_Concrete_OUSDVault_Rebase_Test is Unit_Shared_Test {
         MockERC20(address(usdc)).transfer(address(ousdVault), 20e6);
 
         // First rebase after half a day — sets initial target rate
-        vm.warp(block.timestamp + 12 hours);
+        vm.warp(vm.getBlockTimestamp() + 12 hours);
         vm.prank(governor);
         ousdVault.rebase();
 
@@ -295,7 +295,7 @@ contract Unit_Concrete_OUSDVault_Rebase_Test is Unit_Shared_Test {
         MockERC20(address(usdc)).transfer(address(ousdVault), 20e6);
 
         // Second rebase after another 12 hours — target rate should increase
-        vm.warp(block.timestamp + 12 hours);
+        vm.warp(vm.getBlockTimestamp() + 12 hours);
         vm.prank(governor);
         ousdVault.rebase();
 
@@ -362,7 +362,7 @@ contract Unit_Concrete_OUSDVault_Rebase_Test is Unit_Shared_Test {
         _dealUSDC(address(this), 1e6);
         MockERC20(address(usdc)).transfer(address(ousdVault), 1e6);
 
-        vm.warp(block.timestamp + 1);
+        vm.warp(vm.getBlockTimestamp() + 1);
         vm.expectRevert("Fee must not be greater than yield");
         vm.prank(governor);
         ousdVault.rebase();

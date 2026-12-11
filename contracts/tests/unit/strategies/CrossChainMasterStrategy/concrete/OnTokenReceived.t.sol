@@ -28,7 +28,7 @@ contract Unit_Concrete_CrossChainMasterStrategy_OnTokenReceived_Test is Unit_Cro
 
         // Build balance check payload (the hook data that comes with the token transfer)
         bytes memory balanceCheckMsg =
-            CrossChainStrategyHelper.encodeBalanceCheckMessage(nonce, 4000e6, true, block.timestamp);
+            CrossChainStrategyHelper.encodeBalanceCheckMessage(nonce, 4000e6, true, vm.getBlockTimestamp());
 
         // Build burn message body (simulates the CCTP token transfer from remote)
         bytes memory burnBody = _buildBurnMessageBody(1000e6, balanceCheckMsg);
@@ -68,7 +68,7 @@ contract Unit_Concrete_CrossChainMasterStrategy_OnTokenReceived_Test is Unit_Cro
 
         uint64 nonce = crossChainMasterStrategy.lastTransferNonce();
         bytes memory balanceCheckMsg =
-            CrossChainStrategyHelper.encodeBalanceCheckMessage(nonce, 4500e6, true, block.timestamp);
+            CrossChainStrategyHelper.encodeBalanceCheckMessage(nonce, 4500e6, true, vm.getBlockTimestamp());
         bytes memory burnBody = _buildBurnMessageBody(500e6, balanceCheckMsg);
 
         _mintUsdc(address(cctpMessageTransmitterMock), 500e6);

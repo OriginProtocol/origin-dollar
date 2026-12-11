@@ -58,7 +58,7 @@ contract Unit_Fuzz_OETHVault_Mint_Test is Unit_OETHVault_Shared_Test {
         vm.prank(alice);
         oethVault.requestWithdrawal(oethBal);
 
-        vm.warp(block.timestamp + DELAY_PERIOD);
+        vm.warp(vm.getBlockTimestamp() + DELAY_PERIOD);
 
         uint256 wethBefore = weth.balanceOf(alice);
         vm.prank(alice);

@@ -44,7 +44,7 @@ contract Unit_Concrete_VaultValueChecker_CheckDelta_Test is Unit_VaultValueCheck
         _takeSnapshotAs(alice, 100e18, 90e18);
 
         // Warp exactly 300 seconds (SNAPSHOT_EXPIRES)
-        vm.warp(block.timestamp + 300);
+        vm.warp(vm.getBlockTimestamp() + 300);
 
         vm.prank(alice);
         ousdChecker.checkDelta(0, 0, 0, 0);
@@ -54,7 +54,7 @@ contract Unit_Concrete_VaultValueChecker_CheckDelta_Test is Unit_VaultValueCheck
 
     function test_checkDelta_RevertWhen_noSnapshot() public {
         // No snapshot taken, snapshot.time = 0
-        // 0 >= block.timestamp - 300 will fail since block.timestamp is 1000
+        // 0 >= vm.getBlockTimestamp() - 300 will fail since vm.getBlockTimestamp() is 1000
         vm.prank(alice);
         vm.expectRevert("Snapshot too old");
         ousdChecker.checkDelta(0, 0, 0, 0);
@@ -63,7 +63,7 @@ contract Unit_Concrete_VaultValueChecker_CheckDelta_Test is Unit_VaultValueCheck
     function test_checkDelta_RevertWhen_snapshotTooOld() public {
         _takeSnapshotAs(alice, 100e18, 90e18);
 
-        vm.warp(block.timestamp + 301);
+        vm.warp(vm.getBlockTimestamp() + 301);
 
         vm.prank(alice);
         vm.expectRevert("Snapshot too old");
@@ -75,7 +75,7 @@ contract Unit_Concrete_VaultValueChecker_CheckDelta_Test is Unit_VaultValueCheck
         _takeSnapshotAs(alice, 100e18, 90e18);
 
         // Warp backward
-        vm.warp(block.timestamp - 1);
+        vm.warp(vm.getBlockTimestamp() - 1);
 
         vm.prank(alice);
         vm.expectRevert("Snapshot too new");

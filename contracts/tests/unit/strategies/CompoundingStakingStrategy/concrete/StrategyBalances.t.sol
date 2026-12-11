@@ -22,7 +22,7 @@ contract Unit_Concrete_CompoundingStakingStrategy_StrategyBalances_Test is Unit_
     }
 
     function test_snapBalances() public {
-        vm.warp(block.timestamp + 500);
+        vm.warp(vm.getBlockTimestamp() + 500);
         uint64 snapTs = _snapBalances();
 
         (bytes32 blockRoot, uint64 timestamp, uint128 ethBalance) = compoundingStakingStrategy.snappedBalance();
@@ -33,7 +33,7 @@ contract Unit_Concrete_CompoundingStakingStrategy_StrategyBalances_Test is Unit_
     }
 
     function test_snapBalances_RevertWhen_tooSoon() public {
-        vm.warp(block.timestamp + 500);
+        vm.warp(vm.getBlockTimestamp() + 500);
         _snapBalances();
 
         // Try immediately again
@@ -43,23 +43,23 @@ contract Unit_Concrete_CompoundingStakingStrategy_StrategyBalances_Test is Unit_
     }
 
     function test_verifyBalances_noValidators() public {
-        vm.warp(block.timestamp + 500);
+        vm.warp(vm.getBlockTimestamp() + 500);
         uint64 snapTimestamp = _snapBalances();
 
-        vm.warp(block.timestamp + 123);
+        vm.warp(vm.getBlockTimestamp() + 123);
 
         _verifyBalances(_emptyBalanceProofs(0), _emptyPendingDepositProofs(0));
 
         // lastVerifiedEthBalance should be the snapped ETH balance
         assertEq(compoundingStakingStrategy.lastVerifiedEthBalance(), 0);
         assertEq(compoundingStakingStrategy.lastVerifiedBalanceTimestamp(), snapTimestamp);
-        assertNotEq(compoundingStakingStrategy.lastVerifiedBalanceTimestamp(), block.timestamp);
+        assertNotEq(compoundingStakingStrategy.lastVerifiedBalanceTimestamp(), vm.getBlockTimestamp());
     }
 
     function test_verifyBalances_withWethDeposit() public {
         _depositToStrategy(5 ether);
 
-        vm.warp(block.timestamp + 500);
+        vm.warp(vm.getBlockTimestamp() + 500);
         _snapBalances();
 
         _verifyBalances(_emptyBalanceProofs(0), _emptyPendingDepositProofs(0));
@@ -74,7 +74,7 @@ contract Unit_Concrete_CompoundingStakingStrategy_StrategyBalances_Test is Unit_
         _processValidator(0, 100);
 
         // Advance time, snap, verify balances
-        vm.warp(block.timestamp + 500);
+        vm.warp(vm.getBlockTimestamp() + 500);
         _snapBalances();
 
         // MockBeaconProofs returns 33 ETH (DEFAULT_VALIDATOR_BALANCE_GWEI) for the validator
@@ -91,7 +91,7 @@ contract Unit_Concrete_CompoundingStakingStrategy_StrategyBalances_Test is Unit_
         _verifyValidator(0, 100);
 
         // Advance time, snap, verify balances
-        vm.warp(block.timestamp + 500);
+        vm.warp(vm.getBlockTimestamp() + 500);
         _snapBalances();
 
         // 1 verified validator + 1 pending deposit
@@ -108,7 +108,7 @@ contract Unit_Concrete_CompoundingStakingStrategy_StrategyBalances_Test is Unit_
     }
 
     function test_verifyBalances_resetsSnapTimestamp() public {
-        vm.warp(block.timestamp + 500);
+        vm.warp(vm.getBlockTimestamp() + 500);
         uint64 snapTimestamp = _snapBalances();
 
         _verifyBalances(_emptyBalanceProofs(0), _emptyPendingDepositProofs(0));
@@ -122,13 +122,13 @@ contract Unit_Concrete_CompoundingStakingStrategy_StrategyBalances_Test is Unit_
     function test_verifyBalances_failedVerificationDoesNotUpdateLastVerifiedBalanceTimestamp() public {
         _processValidator(0, 100);
 
-        vm.warp(block.timestamp + 500);
+        vm.warp(vm.getBlockTimestamp() + 500);
         uint64 firstSnapTimestamp = _snapBalances();
         _verifyBalances(_emptyBalanceProofs(1), _emptyPendingDepositProofs(0));
 
         assertEq(compoundingStakingStrategy.lastVerifiedBalanceTimestamp(), firstSnapTimestamp);
 
-        vm.warp(block.timestamp + 500);
+        vm.warp(vm.getBlockTimestamp() + 500);
         uint64 secondSnapTimestamp = _snapBalances();
 
         vm.expectRevert("Invalid balance proofs");
@@ -136,11 +136,11 @@ contract Unit_Concrete_CompoundingStakingStrategy_StrategyBalances_Test is Unit_
 
         assertEq(compoundingStakingStrategy.lastVerifiedBalanceTimestamp(), firstSnapTimestamp);
 
-        vm.warp(block.timestamp + 123);
+        vm.warp(vm.getBlockTimestamp() + 123);
         _verifyBalances(_emptyBalanceProofs(1), _emptyPendingDepositProofs(0));
 
         assertEq(compoundingStakingStrategy.lastVerifiedBalanceTimestamp(), secondSnapTimestamp);
-        assertNotEq(compoundingStakingStrategy.lastVerifiedBalanceTimestamp(), block.timestamp);
+        assertNotEq(compoundingStakingStrategy.lastVerifiedBalanceTimestamp(), vm.getBlockTimestamp());
     }
 
     function test_depositListLength() public {
@@ -163,7 +163,7 @@ contract Unit_Concrete_CompoundingStakingStrategy_StrategyBalances_Test is Unit_
 
     function test_verifyBalances_noWeth() public {
         // Snap balances, then verify with empty proofs
-        vm.warp(block.timestamp + 500);
+        vm.warp(vm.getBlockTimestamp() + 500);
         uint64 snapTs = _snapBalances();
 
         vm.expectEmit(true, false, false, true);
@@ -179,7 +179,7 @@ contract Unit_Concrete_CompoundingStakingStrategy_StrategyBalances_Test is Unit_
         // Deposit WETH to strategy before snapping
         _depositToStrategy(1.23 ether);
 
-        vm.warp(block.timestamp + 500);
+        vm.warp(vm.getBlockTimestamp() + 500);
         _snapBalances();
 
         _verifyBalances(_emptyBalanceProofs(0), _emptyPendingDepositProofs(0));
@@ -190,7 +190,7 @@ contract Unit_Concrete_CompoundingStakingStrategy_StrategyBalances_Test is Unit_
 
     function test_verifyBalances_wethAfterSnap() public {
         // Snap first, then transfer WETH directly
-        vm.warp(block.timestamp + 500);
+        vm.warp(vm.getBlockTimestamp() + 500);
         _snapBalances();
 
         vm.prank(josh);
@@ -206,7 +206,7 @@ contract Unit_Concrete_CompoundingStakingStrategy_StrategyBalances_Test is Unit_
         // Deposit 1.23 ether before snap
         _depositToStrategy(1.23 ether);
 
-        vm.warp(block.timestamp + 500);
+        vm.warp(vm.getBlockTimestamp() + 500);
         _snapBalances();
 
         // Transfer 5.67 ether directly after snap
@@ -225,7 +225,7 @@ contract Unit_Concrete_CompoundingStakingStrategy_StrategyBalances_Test is Unit_
         // Validator is STAKED but not verified on beacon chain yet.
         // However, the deposit is in depositList (1 pending deposit).
         // verifyBalances with 0 active validators but 1 pending deposit.
-        vm.warp(block.timestamp + 500);
+        vm.warp(vm.getBlockTimestamp() + 500);
         _snapBalances();
 
         _verifyBalances(_emptyBalanceProofs(0), _emptyPendingDepositProofs(1));
@@ -243,7 +243,7 @@ contract Unit_Concrete_CompoundingStakingStrategy_StrategyBalances_Test is Unit_
 
         // Now deposit is VERIFIED and removed from depositList.
         // Validator is in verifiedValidators list.
-        vm.warp(block.timestamp + 500);
+        vm.warp(vm.getBlockTimestamp() + 500);
         _snapBalances();
 
         // 1 validator balance proof, 0 pending deposits
@@ -263,7 +263,7 @@ contract Unit_Concrete_CompoundingStakingStrategy_StrategyBalances_Test is Unit_
         _processValidator(0, 100);
         _processValidator(1, 101);
 
-        vm.warp(block.timestamp + 500);
+        vm.warp(vm.getBlockTimestamp() + 500);
         _snapBalances();
 
         // Pass only 1 leaf but 2 verified validators exist
@@ -285,7 +285,7 @@ contract Unit_Concrete_CompoundingStakingStrategy_StrategyBalances_Test is Unit_
         // Process 1 validator -> 1 verified validator
         _processValidator(0, 100);
 
-        vm.warp(block.timestamp + 500);
+        vm.warp(vm.getBlockTimestamp() + 500);
         _snapBalances();
 
         // Pass 2 leaves but only 1 verified validator exists
@@ -308,7 +308,7 @@ contract Unit_Concrete_CompoundingStakingStrategy_StrategyBalances_Test is Unit_
         _processValidator(0, 100);
         _processValidator(1, 101);
 
-        vm.warp(block.timestamp + 500);
+        vm.warp(vm.getBlockTimestamp() + 500);
         _snapBalances();
 
         // Pass 2 leaves but only 1 proof
@@ -330,7 +330,7 @@ contract Unit_Concrete_CompoundingStakingStrategy_StrategyBalances_Test is Unit_
         // Process 1 validator -> 1 verified validator
         _processValidator(0, 100);
 
-        vm.warp(block.timestamp + 500);
+        vm.warp(vm.getBlockTimestamp() + 500);
         _snapBalances();
 
         // Pass 1 leaf but 2 proofs
@@ -359,7 +359,7 @@ contract Unit_Concrete_CompoundingStakingStrategy_StrategyBalances_Test is Unit_
         // Set validator balance to exactly 32.25 ETH in Gwei (activation threshold, not exceeded)
         mockBeaconProofs.setValidatorBalance(uint40(100), uint256(32.25 ether / 1e9));
 
-        vm.warp(block.timestamp + 500);
+        vm.warp(vm.getBlockTimestamp() + 500);
         _snapBalances();
 
         _verifyBalances(_emptyBalanceProofs(1), _emptyPendingDepositProofs(0));
@@ -377,7 +377,7 @@ contract Unit_Concrete_CompoundingStakingStrategy_StrategyBalances_Test is Unit_
         // Set validator balance to 32.26 ETH in Gwei (above activation threshold)
         mockBeaconProofs.setValidatorBalance(uint40(100), uint256(32.26 ether / 1e9));
 
-        vm.warp(block.timestamp + 500);
+        vm.warp(vm.getBlockTimestamp() + 500);
         _snapBalances();
 
         _verifyBalances(_emptyBalanceProofs(1), _emptyPendingDepositProofs(0));
@@ -398,7 +398,7 @@ contract Unit_Concrete_CompoundingStakingStrategy_StrategyBalances_Test is Unit_
 
         // First activate the validator by setting balance above threshold
         mockBeaconProofs.setValidatorBalance(uint40(100), uint256(33 ether / 1e9));
-        vm.warp(block.timestamp + 500);
+        vm.warp(vm.getBlockTimestamp() + 500);
         _snapBalances();
         _verifyBalances(_emptyBalanceProofs(1), _emptyPendingDepositProofs(0));
 
@@ -410,7 +410,7 @@ contract Unit_Concrete_CompoundingStakingStrategy_StrategyBalances_Test is Unit_
         // Set validator balance to 0 (type(uint256).max is the special "zero" value in mock)
         mockBeaconProofs.setValidatorBalance(uint40(100), type(uint256).max);
 
-        vm.warp(block.timestamp + 500);
+        vm.warp(vm.getBlockTimestamp() + 500);
         _snapBalances();
 
         _verifyBalances(_emptyBalanceProofs(1), _emptyPendingDepositProofs(0));
@@ -429,7 +429,7 @@ contract Unit_Concrete_CompoundingStakingStrategy_StrategyBalances_Test is Unit_
 
     /// @dev Helper to activate a processed validator (set balance > 32.25 ETH, snap, verify)
     function _activateValidator(uint256 validatorCount) internal {
-        vm.warp(block.timestamp + 500);
+        vm.warp(vm.getBlockTimestamp() + 500);
         _snapBalances();
         _verifyBalances(_emptyBalanceProofs(validatorCount), _emptyPendingDepositProofs(0));
 
@@ -475,7 +475,7 @@ contract Unit_Concrete_CompoundingStakingStrategy_StrategyBalances_Test is Unit_
         vm.deal(address(compoundingStakingStrategy), address(compoundingStakingStrategy).balance + 5 ether);
 
         // Advance time, snap, verifyBalances
-        vm.warp(block.timestamp + 500);
+        vm.warp(vm.getBlockTimestamp() + 500);
         _snapBalances();
         _verifyBalances(_emptyBalanceProofs(1), _emptyPendingDepositProofs(0));
 
@@ -516,7 +516,7 @@ contract Unit_Concrete_CompoundingStakingStrategy_StrategyBalances_Test is Unit_
         vm.deal(address(compoundingStakingStrategy), address(compoundingStakingStrategy).balance + 33 ether);
 
         // Advance time, snap, verifyBalances
-        vm.warp(block.timestamp + 500);
+        vm.warp(vm.getBlockTimestamp() + 500);
         _snapBalances();
         _verifyBalances(_emptyBalanceProofs(1), _emptyPendingDepositProofs(0));
 
@@ -545,7 +545,7 @@ contract Unit_Concrete_CompoundingStakingStrategy_StrategyBalances_Test is Unit_
         mockBeaconProofs.setValidatorBalance(uint40(100), type(uint256).max);
 
         // Advance time, snap, verifyBalances with 1 validator + 2 pending deposits
-        vm.warp(block.timestamp + 500);
+        vm.warp(vm.getBlockTimestamp() + 500);
         _snapBalances();
         _verifyBalances(_emptyBalanceProofs(1), _emptyPendingDepositProofs(2));
 
@@ -573,14 +573,14 @@ contract Unit_Concrete_CompoundingStakingStrategy_StrategyBalances_Test is Unit_
         _verifyValidator(0, 100);
 
         // Snap balances
-        vm.warp(block.timestamp + 500);
+        vm.warp(vm.getBlockTimestamp() + 500);
         _snapBalances();
 
         // Get the pending deposit data to construct the processedSlot
         (,, uint64 depositSlot,,) = compoundingStakingStrategy.deposits(pendingDepositRoot);
         // Use a processedSlot that is AFTER the snap timestamp
-        // The snap was at block.timestamp, so use a slot that maps to after the snap
-        uint64 processedSlot = _calcSlot(block.timestamp) + 100;
+        // The snap was at vm.getBlockTimestamp(), so use a slot that maps to after the snap
+        uint64 processedSlot = _calcSlot(vm.getBlockTimestamp()) + 100;
 
         // Empty deposit queue proof (37 * 32 = 1184 bytes)
         bytes memory emptyQueueProof = new bytes(1184);

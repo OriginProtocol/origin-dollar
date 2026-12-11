@@ -22,7 +22,7 @@ contract Unit_Concrete_CrossChainRemoteStrategy_Relay_Test is Unit_CrossChainRem
 
     function test_relay_RevertWhen_invalidCCTPVersion() public {
         // Use processFrontOverrideVersion to set invalid CCTP message version
-        bytes memory msg_ = CrossChainStrategyHelper.encodeBalanceCheckMessage(1, 0, false, block.timestamp);
+        bytes memory msg_ = CrossChainStrategyHelper.encodeBalanceCheckMessage(1, 0, false, vm.getBlockTimestamp());
 
         // Queue a message with valid content
         cctpMessageTransmitterMock.sendMessage(
@@ -38,7 +38,7 @@ contract Unit_Concrete_CrossChainRemoteStrategy_Relay_Test is Unit_CrossChainRem
     }
 
     function test_relay_RevertWhen_unknownSourceDomain() public {
-        bytes memory msg_ = CrossChainStrategyHelper.encodeBalanceCheckMessage(1, 0, false, block.timestamp);
+        bytes memory msg_ = CrossChainStrategyHelper.encodeBalanceCheckMessage(1, 0, false, vm.getBlockTimestamp());
 
         // Destination = 0 causes mock to set sourceDomain = 6, but remote expects peerDomainID = 0
         vm.prank(peerStrategy);
@@ -55,7 +55,7 @@ contract Unit_Concrete_CrossChainRemoteStrategy_Relay_Test is Unit_CrossChainRem
     }
 
     function test_relay_RevertWhen_unexpectedRecipient() public {
-        bytes memory msg_ = CrossChainStrategyHelper.encodeBalanceCheckMessage(1, 0, false, block.timestamp);
+        bytes memory msg_ = CrossChainStrategyHelper.encodeBalanceCheckMessage(1, 0, false, vm.getBlockTimestamp());
 
         cctpMessageTransmitterMock.sendMessage(
             6,
@@ -71,7 +71,7 @@ contract Unit_Concrete_CrossChainRemoteStrategy_Relay_Test is Unit_CrossChainRem
     }
 
     function test_relay_RevertWhen_incorrectSender() public {
-        bytes memory msg_ = CrossChainStrategyHelper.encodeBalanceCheckMessage(1, 0, false, block.timestamp);
+        bytes memory msg_ = CrossChainStrategyHelper.encodeBalanceCheckMessage(1, 0, false, vm.getBlockTimestamp());
 
         cctpMessageTransmitterMock.sendMessage(
             6,
@@ -148,7 +148,7 @@ contract Unit_Concrete_CrossChainRemoteStrategy_Relay_Test is Unit_CrossChainRem
     //////////////////////////////////////////////////////
 
     function _buildValidNonTokenMessage() internal view returns (bytes memory) {
-        bytes memory payload = CrossChainStrategyHelper.encodeBalanceCheckMessage(1, 0, false, block.timestamp);
+        bytes memory payload = CrossChainStrategyHelper.encodeBalanceCheckMessage(1, 0, false, vm.getBlockTimestamp());
         // Build a message with version 1, sourceDomain 0, sender=peerStrategy, recipient=strategy
         return abi.encodePacked(
             uint32(1), // version

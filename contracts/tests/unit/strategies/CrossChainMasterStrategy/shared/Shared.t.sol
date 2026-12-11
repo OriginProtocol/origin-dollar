@@ -174,7 +174,7 @@ abstract contract Unit_CrossChainMasterStrategy_Shared_Test is Base {
         // by directly calling handleReceiveFinalizedMessage with a balance check payload
         uint64 nonce = crossChainMasterStrategy.lastTransferNonce();
         bytes memory balanceCheckMsg =
-            CrossChainStrategyHelper.encodeBalanceCheckMessage(nonce, amount, true, block.timestamp);
+            CrossChainStrategyHelper.encodeBalanceCheckMessage(nonce, amount, true, vm.getBlockTimestamp());
 
         vm.prank(address(cctpMessageTransmitterMock));
         crossChainMasterStrategy.handleReceiveFinalizedMessage(

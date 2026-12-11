@@ -67,7 +67,7 @@ contract Unit_Concrete_CrossChainRemoteStrategy_HandleReceiveMessages_Test is
     }
 
     function test_handleReceiveFinalizedMessage_RevertWhen_unknownMessageType() public {
-        bytes memory payload = CrossChainStrategyHelper.encodeBalanceCheckMessage(1, 100e6, false, block.timestamp);
+        bytes memory payload = CrossChainStrategyHelper.encodeBalanceCheckMessage(1, 100e6, false, vm.getBlockTimestamp());
 
         vm.prank(address(cctpMessageTransmitterMock));
         vm.expectRevert("Unknown message type");

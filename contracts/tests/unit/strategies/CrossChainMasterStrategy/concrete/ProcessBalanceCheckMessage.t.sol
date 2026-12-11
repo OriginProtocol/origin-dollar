@@ -24,7 +24,7 @@ contract Unit_Concrete_CrossChainMasterStrategy_ProcessBalanceCheckMessage_Test 
 
         // Send balance check confirmation
         uint64 nonce = crossChainMasterStrategy.lastTransferNonce();
-        _sendBalanceCheck(nonce, amount, true, block.timestamp);
+        _sendBalanceCheck(nonce, amount, true, vm.getBlockTimestamp());
 
         // Verify confirmed state
         assertFalse(crossChainMasterStrategy.isTransferPending());
@@ -40,14 +40,14 @@ contract Unit_Concrete_CrossChainMasterStrategy_ProcessBalanceCheckMessage_Test 
         vm.expectEmit(true, true, true, true);
         emit ICrossChainMasterStrategy.RemoteStrategyBalanceUpdated(amount);
 
-        _sendBalanceCheck(nonce, amount, true, block.timestamp);
+        _sendBalanceCheck(nonce, amount, true, vm.getBlockTimestamp());
     }
 
     function test_processBalanceCheck_ignoresOutdatedNonce() public {
         _completeDepositFlow(500e6);
 
         // Send a balance check with nonce 0 (outdated)
-        _sendBalanceCheck(0, 9999e6, false, block.timestamp);
+        _sendBalanceCheck(0, 9999e6, false, vm.getBlockTimestamp());
 
         // Balance should not change (nonce 0 != lastTransferNonce which is 1)
         assertEq(crossChainMasterStrategy.remoteStrategyBalance(), 500e6);
@@ -60,9 +60,9 @@ contract Unit_Concrete_CrossChainMasterStrategy_ProcessBalanceCheckMessage_Test 
 
         // Send non-confirmation balance check (transferConfirmation = false)
         vm.expectEmit(true, true, true, true);
-        emit ICrossChainMasterStrategy.BalanceCheckIgnored(nonce, block.timestamp, false);
+        emit ICrossChainMasterStrategy.BalanceCheckIgnored(nonce, vm.getBlockTimestamp(), false);
 
-        _sendBalanceCheck(nonce, 2000e6, false, block.timestamp);
+        _sendBalanceCheck(nonce, 2000e6, false, vm.getBlockTimestamp());
 
         // Should still be pending
         assertTrue(crossChainMasterStrategy.isTransferPending());
@@ -76,7 +76,7 @@ contract Unit_Concrete_CrossChainMasterStrategy_ProcessBalanceCheckMessage_Test 
         uint64 nonce = crossChainMasterStrategy.lastTransferNonce();
 
         // Send a balance check with old timestamp (more than 1 day ago)
-        uint256 oldTimestamp = block.timestamp - 1 days - 1;
+        uint256 oldTimestamp = vm.getBlockTimestamp() - 1 days - 1;
 
         vm.expectEmit(true, true, true, true);
         emit ICrossChainMasterStrategy.BalanceCheckIgnored(nonce, oldTimestamp, true);
@@ -95,7 +95,7 @@ contract Unit_Concrete_CrossChainMasterStrategy_ProcessBalanceCheckMessage_Test 
         uint64 nonce = crossChainMasterStrategy.lastTransferNonce();
 
         // Send a fresh balance check (non-confirmation, no transfer pending)
-        _sendBalanceCheck(nonce, 600e6, false, block.timestamp);
+        _sendBalanceCheck(nonce, 600e6, false, vm.getBlockTimestamp());
 
         assertEq(crossChainMasterStrategy.remoteStrategyBalance(), 600e6);
     }
@@ -104,8 +104,8 @@ contract Unit_Concrete_CrossChainMasterStrategy_ProcessBalanceCheckMessage_Test 
         _completeDepositFlow(500e6);
         uint64 nonce = crossChainMasterStrategy.lastTransferNonce();
 
-        // Exactly at the boundary: block.timestamp == timestamp + MAX_BALANCE_CHECK_AGE
-        uint256 boundaryTimestamp = block.timestamp - 1 days;
+        // Exactly at the boundary: vm.getBlockTimestamp() == timestamp + MAX_BALANCE_CHECK_AGE
+        uint256 boundaryTimestamp = vm.getBlockTimestamp() - 1 days;
         _sendBalanceCheck(nonce, 700e6, false, boundaryTimestamp);
 
         // Should be accepted (not too old at exact boundary)
@@ -124,7 +124,7 @@ contract Unit_Concrete_CrossChainMasterStrategy_ProcessBalanceCheckMessage_Test 
 
         // Confirm withdrawal with updated balance
         uint64 nonce = crossChainMasterStrategy.lastTransferNonce();
-        _sendBalanceCheck(nonce, 3000e6, true, block.timestamp);
+        _sendBalanceCheck(nonce, 3000e6, true, vm.getBlockTimestamp());
 
         assertFalse(crossChainMasterStrategy.isTransferPending());
         assertEq(crossChainMasterStrategy.remoteStrategyBalance(), 3000e6);

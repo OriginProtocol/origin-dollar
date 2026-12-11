@@ -153,7 +153,7 @@ contract Unit_Concrete_OETHVault_Withdraw_Test is Unit_OETHVault_Shared_Test {
         vm.prank(josh);
         oethVault.requestWithdrawal(18e18);
 
-        vm.warp(block.timestamp + DELAY_PERIOD);
+        vm.warp(vm.getBlockTimestamp() + DELAY_PERIOD);
 
         VaultSnapshot memory before = _snap(josh);
 
@@ -171,7 +171,7 @@ contract Unit_Concrete_OETHVault_Withdraw_Test is Unit_OETHVault_Shared_Test {
         vm.prank(daniel);
         oethVault.requestWithdrawal(5e18);
 
-        vm.warp(block.timestamp + DELAY_PERIOD);
+        vm.warp(vm.getBlockTimestamp() + DELAY_PERIOD);
 
         vm.prank(daniel);
         vm.expectEmit(true, true, true, true);
@@ -187,7 +187,7 @@ contract Unit_Concrete_OETHVault_Withdraw_Test is Unit_OETHVault_Shared_Test {
         oethVault.requestWithdrawal(18e18);
         vm.stopPrank();
 
-        vm.warp(block.timestamp + DELAY_PERIOD);
+        vm.warp(vm.getBlockTimestamp() + DELAY_PERIOD);
 
         uint256[] memory ids = new uint256[](2);
         ids[0] = 2;
@@ -225,7 +225,7 @@ contract Unit_Concrete_OETHVault_Withdraw_Test is Unit_OETHVault_Shared_Test {
         vm.prank(daniel);
         oethVault.requestWithdrawal(5e18);
 
-        vm.warp(block.timestamp + DELAY_PERIOD);
+        vm.warp(vm.getBlockTimestamp() + DELAY_PERIOD);
 
         vm.prank(matt); // Matt trying to claim Daniel's request
         vm.expectRevert("Not requester");
@@ -238,7 +238,7 @@ contract Unit_Concrete_OETHVault_Withdraw_Test is Unit_OETHVault_Shared_Test {
         vm.prank(daniel);
         oethVault.requestWithdrawal(5e18);
 
-        vm.warp(block.timestamp + DELAY_PERIOD);
+        vm.warp(vm.getBlockTimestamp() + DELAY_PERIOD);
 
         vm.prank(daniel);
         oethVault.claimWithdrawal(2);
@@ -263,7 +263,7 @@ contract Unit_Concrete_OETHVault_Withdraw_Test is Unit_OETHVault_Shared_Test {
         uint256 totalSupplyAfterRequest = oeth.totalSupply();
         uint256 totalValueAfterRequest = oethVault.totalValue();
 
-        vm.warp(block.timestamp + DELAY_PERIOD);
+        vm.warp(vm.getBlockTimestamp() + DELAY_PERIOD);
 
         vm.prank(matt);
         vm.expectEmit(true, true, true, true);
@@ -315,7 +315,7 @@ contract Unit_Concrete_OETHVault_Withdraw_Test is Unit_OETHVault_Shared_Test {
         vm.prank(daniel);
         weth.transfer(address(oethVault), 10e18);
 
-        vm.warp(block.timestamp + DELAY_PERIOD);
+        vm.warp(vm.getBlockTimestamp() + DELAY_PERIOD);
 
         vm.prank(daniel);
         vm.expectRevert("Backing supply liquidity error");
@@ -334,7 +334,7 @@ contract Unit_Concrete_OETHVault_Withdraw_Test is Unit_OETHVault_Shared_Test {
         vm.prank(matt);
         weth.transfer(address(oethVault), 10e18);
 
-        vm.warp(block.timestamp + DELAY_PERIOD);
+        vm.warp(vm.getBlockTimestamp() + DELAY_PERIOD);
 
         uint256[] memory ids = new uint256[](2);
         ids[0] = 2;
@@ -396,7 +396,7 @@ contract Unit_Concrete_OETHVault_Withdraw_Test is Unit_OETHVault_Shared_Test {
         vm.prank(strategist);
         oethVault.withdrawFromStrategy(address(strategy), _toArray(address(weth)), _toArray(uint256(8e18)));
 
-        vm.warp(block.timestamp + DELAY_PERIOD);
+        vm.warp(vm.getBlockTimestamp() + DELAY_PERIOD);
 
         vm.prank(matt);
         oethVault.claimWithdrawal(4); // Should succeed now
@@ -413,7 +413,7 @@ contract Unit_Concrete_OETHVault_Withdraw_Test is Unit_OETHVault_Shared_Test {
         vm.prank(strategist);
         oethVault.withdrawAllFromStrategy(address(strategy));
 
-        vm.warp(block.timestamp + DELAY_PERIOD);
+        vm.warp(vm.getBlockTimestamp() + DELAY_PERIOD);
 
         vm.prank(matt);
         oethVault.claimWithdrawal(4);
@@ -430,7 +430,7 @@ contract Unit_Concrete_OETHVault_Withdraw_Test is Unit_OETHVault_Shared_Test {
         vm.prank(strategist);
         oethVault.withdrawAllFromStrategies();
 
-        vm.warp(block.timestamp + DELAY_PERIOD);
+        vm.warp(vm.getBlockTimestamp() + DELAY_PERIOD);
 
         vm.prank(matt);
         oethVault.claimWithdrawal(4);
@@ -448,7 +448,7 @@ contract Unit_Concrete_OETHVault_Withdraw_Test is Unit_OETHVault_Shared_Test {
         // Daniel mints 8 WETH worth of OETH — this adds liquidity to the queue
         _mintOETH(daniel, 8e18);
 
-        vm.warp(block.timestamp + DELAY_PERIOD);
+        vm.warp(vm.getBlockTimestamp() + DELAY_PERIOD);
 
         vm.prank(matt);
         oethVault.claimWithdrawal(4);
@@ -463,7 +463,7 @@ contract Unit_Concrete_OETHVault_Withdraw_Test is Unit_OETHVault_Shared_Test {
 
         _mintOETH(daniel, 6e18);
 
-        vm.warp(block.timestamp + DELAY_PERIOD);
+        vm.warp(vm.getBlockTimestamp() + DELAY_PERIOD);
 
         vm.prank(matt);
         vm.expectRevert("Queue pending liquidity");
@@ -491,7 +491,7 @@ contract Unit_Concrete_OETHVault_Withdraw_Test is Unit_OETHVault_Shared_Test {
         oethVault.requestWithdrawal(2e18);
         vm.prank(josh);
         oethVault.requestWithdrawal(3e18);
-        vm.warp(block.timestamp + DELAY_PERIOD);
+        vm.warp(vm.getBlockTimestamp() + DELAY_PERIOD);
         vm.prank(daniel);
         oethVault.claimWithdrawal(2);
         vm.prank(josh);
@@ -518,7 +518,7 @@ contract Unit_Concrete_OETHVault_Withdraw_Test is Unit_OETHVault_Shared_Test {
         // Mint 17 WETH = exactly covers outstanding 32 - 15 in vault = 17
         _mintOETH(daniel, 17e18);
 
-        vm.warp(block.timestamp + DELAY_PERIOD);
+        vm.warp(vm.getBlockTimestamp() + DELAY_PERIOD);
 
         // Should be able to claim all 3 requests
         vm.prank(daniel);
@@ -544,7 +544,7 @@ contract Unit_Concrete_OETHVault_Withdraw_Test is Unit_OETHVault_Shared_Test {
         oethVault.requestWithdrawal(2e18);
         vm.prank(josh);
         oethVault.requestWithdrawal(3e18);
-        vm.warp(block.timestamp + DELAY_PERIOD);
+        vm.warp(vm.getBlockTimestamp() + DELAY_PERIOD);
         vm.prank(daniel);
         oethVault.claimWithdrawal(2);
         vm.prank(josh);
@@ -595,7 +595,7 @@ contract Unit_Concrete_OETHVault_Withdraw_Test is Unit_OETHVault_Shared_Test {
         oethVault.requestWithdrawal(10e18);
         vm.prank(josh);
         oethVault.requestWithdrawal(20e18);
-        vm.warp(block.timestamp + DELAY_PERIOD);
+        vm.warp(vm.getBlockTimestamp() + DELAY_PERIOD);
         vm.prank(daniel);
         oethVault.claimWithdrawal(2);
         vm.prank(josh);
@@ -605,7 +605,7 @@ contract Unit_Concrete_OETHVault_Withdraw_Test is Unit_OETHVault_Shared_Test {
         vm.prank(matt);
         oethVault.requestWithdrawal(10e18);
 
-        vm.warp(block.timestamp + DELAY_PERIOD);
+        vm.warp(vm.getBlockTimestamp() + DELAY_PERIOD);
 
         vm.prank(matt);
         oethVault.claimWithdrawal(4);
@@ -623,7 +623,7 @@ contract Unit_Concrete_OETHVault_Withdraw_Test is Unit_OETHVault_Shared_Test {
         vm.prank(matt);
         oethVault.requestWithdrawal(40e18);
 
-        vm.warp(block.timestamp + DELAY_PERIOD);
+        vm.warp(vm.getBlockTimestamp() + DELAY_PERIOD);
 
         uint256 joshWethBefore = weth.balanceOf(josh);
 
@@ -631,7 +631,7 @@ contract Unit_Concrete_OETHVault_Withdraw_Test is Unit_OETHVault_Shared_Test {
         vm.prank(josh);
         oethVault.requestWithdrawal(20e18);
 
-        vm.warp(block.timestamp + DELAY_PERIOD);
+        vm.warp(vm.getBlockTimestamp() + DELAY_PERIOD);
 
         vm.prank(josh);
         oethVault.claimWithdrawal(3);
@@ -648,7 +648,7 @@ contract Unit_Concrete_OETHVault_Withdraw_Test is Unit_OETHVault_Shared_Test {
 
         vm.prank(matt);
         oethVault.requestWithdrawal(40e18);
-        vm.warp(block.timestamp + DELAY_PERIOD);
+        vm.warp(vm.getBlockTimestamp() + DELAY_PERIOD);
         vm.prank(matt);
         oethVault.claimWithdrawal(2);
 
@@ -666,7 +666,7 @@ contract Unit_Concrete_OETHVault_Withdraw_Test is Unit_OETHVault_Shared_Test {
         vm.prank(matt);
         oethVault.requestWithdrawal(60e18);
 
-        vm.warp(block.timestamp + DELAY_PERIOD);
+        vm.warp(vm.getBlockTimestamp() + DELAY_PERIOD);
 
         vm.prank(matt);
         oethVault.claimWithdrawal(3);
@@ -683,7 +683,7 @@ contract Unit_Concrete_OETHVault_Withdraw_Test is Unit_OETHVault_Shared_Test {
 
         vm.prank(matt);
         oethVault.requestWithdrawal(40e18);
-        vm.warp(block.timestamp + DELAY_PERIOD);
+        vm.warp(vm.getBlockTimestamp() + DELAY_PERIOD);
         vm.prank(matt);
         oethVault.claimWithdrawal(2);
 
@@ -699,7 +699,7 @@ contract Unit_Concrete_OETHVault_Withdraw_Test is Unit_OETHVault_Shared_Test {
         vm.prank(matt);
         oethVault.requestWithdrawal(60e18);
 
-        vm.warp(block.timestamp + DELAY_PERIOD);
+        vm.warp(vm.getBlockTimestamp() + DELAY_PERIOD);
 
         // Simulate vault losing 50 WETH
         vm.prank(address(oethVault));
@@ -751,7 +751,7 @@ contract Unit_Concrete_OETHVault_Withdraw_Test is Unit_OETHVault_Shared_Test {
         vm.prank(address(strategy));
         weth.transfer(governor, 2e18);
 
-        vm.warp(block.timestamp + DELAY_PERIOD);
+        vm.warp(vm.getBlockTimestamp() + DELAY_PERIOD);
 
         vm.prank(daniel);
         vm.expectRevert("Too many outstanding requests");
@@ -835,7 +835,7 @@ contract Unit_Concrete_OETHVault_Withdraw_Test is Unit_OETHVault_Shared_Test {
         vm.prank(governor);
         oethVault.setMaxSupplyDiff(3e16);
 
-        vm.warp(block.timestamp + DELAY_PERIOD);
+        vm.warp(vm.getBlockTimestamp() + DELAY_PERIOD);
 
         vm.prank(daniel);
         vm.expectRevert("Backing supply liquidity error");
@@ -920,7 +920,7 @@ contract Unit_Concrete_OETHVault_Withdraw_Test is Unit_OETHVault_Shared_Test {
         vm.prank(matt);
         oethVault.requestWithdrawal(50e18);
 
-        vm.warp(block.timestamp + DELAY_PERIOD);
+        vm.warp(vm.getBlockTimestamp() + DELAY_PERIOD);
 
         vm.prank(governor);
         oethVault.pauseCapital();
@@ -934,7 +934,7 @@ contract Unit_Concrete_OETHVault_Withdraw_Test is Unit_OETHVault_Shared_Test {
         vm.prank(matt);
         oethVault.requestWithdrawal(50e18);
 
-        vm.warp(block.timestamp + DELAY_PERIOD);
+        vm.warp(vm.getBlockTimestamp() + DELAY_PERIOD);
 
         vm.prank(governor);
         oethVault.pauseCapital();
@@ -1012,7 +1012,7 @@ contract Unit_Concrete_OETHVault_Withdraw_Test is Unit_OETHVault_Shared_Test {
         vm.prank(matt);
         oethVault.requestWithdrawal(100e18);
 
-        vm.warp(block.timestamp + DELAY_PERIOD);
+        vm.warp(vm.getBlockTimestamp() + DELAY_PERIOD);
 
         vm.prank(josh);
         oethVault.claimWithdrawal(0);
@@ -1076,7 +1076,7 @@ contract Unit_Concrete_OETHVault_Withdraw_Test is Unit_OETHVault_Shared_Test {
         vm.prank(matt);
         oethVault.requestWithdrawal(49e18);
 
-        vm.warp(block.timestamp + DELAY_PERIOD);
+        vm.warp(vm.getBlockTimestamp() + DELAY_PERIOD);
 
         // Withdraw 40 WETH from strategy to vault
         vm.prank(strategist);
@@ -1111,7 +1111,7 @@ contract Unit_Concrete_OETHVault_Withdraw_Test is Unit_OETHVault_Shared_Test {
         vm.prank(matt);
         oethVault.requestWithdrawal(10e18);
 
-        vm.warp(block.timestamp + DELAY_PERIOD);
+        vm.warp(vm.getBlockTimestamp() + DELAY_PERIOD);
 
         // Slash 1 WETH
         vm.prank(address(strategy));

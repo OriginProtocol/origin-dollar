@@ -21,7 +21,7 @@ contract Unit_Fuzz_OUSDVault_Rebase_Test is Unit_Shared_Test {
         _injectYield(yield_);
 
         // Warp 1 day so per-second cap allows yield through
-        vm.warp(block.timestamp + 1 days);
+        vm.warp(vm.getBlockTimestamp() + 1 days);
         vm.prank(governor);
         ousdVault.rebase();
 
@@ -38,7 +38,7 @@ contract Unit_Fuzz_OUSDVault_Rebase_Test is Unit_Shared_Test {
         _injectYield(yield_);
 
         // Warp 30 days so per-second cap is generous, but MAX_REBASE (2%) still caps
-        vm.warp(block.timestamp + 30 days);
+        vm.warp(vm.getBlockTimestamp() + 30 days);
         vm.prank(governor);
         ousdVault.rebase();
 
@@ -63,7 +63,7 @@ contract Unit_Fuzz_OUSDVault_Rebase_Test is Unit_Shared_Test {
         uint256 nonRebasingBefore = ousd.balanceOf(address(mockNonRebasing));
 
         _injectYield(yield_);
-        vm.warp(block.timestamp + 1 days);
+        vm.warp(vm.getBlockTimestamp() + 1 days);
         vm.prank(governor);
         ousdVault.rebase();
 
@@ -80,7 +80,7 @@ contract Unit_Fuzz_OUSDVault_Rebase_Test is Unit_Shared_Test {
         assertEq(mattBefore, joshBefore);
 
         _injectYield(yield_);
-        vm.warp(block.timestamp + 1 days);
+        vm.warp(vm.getBlockTimestamp() + 1 days);
         vm.prank(governor);
         ousdVault.rebase();
 
@@ -103,7 +103,7 @@ contract Unit_Fuzz_OUSDVault_Rebase_Test is Unit_Shared_Test {
         assertEq(ousd.balanceOf(address(mockNonRebasing)), 0);
 
         _injectYield(yield_);
-        vm.warp(block.timestamp + 1 days);
+        vm.warp(vm.getBlockTimestamp() + 1 days);
         vm.prank(governor);
         ousdVault.rebase();
 
@@ -128,7 +128,7 @@ contract Unit_Fuzz_OUSDVault_Rebase_Test is Unit_Shared_Test {
         uint256 bobbyBefore = ousd.balanceOf(bobby);
 
         _injectYield(yield_);
-        vm.warp(block.timestamp + 1 days);
+        vm.warp(vm.getBlockTimestamp() + 1 days);
         vm.prank(governor);
         ousdVault.rebase();
 

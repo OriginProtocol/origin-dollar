@@ -59,7 +59,7 @@ contract Unit_Concrete_CrossChainMasterStrategy_WithdrawAll_Test is Unit_CrossCh
         // Send a balance check with a very large balance (> MAX_TRANSFER_AMOUNT)
         uint64 nonce = crossChainMasterStrategy.lastTransferNonce();
         uint256 largeBalance = 15_000_000e6; // 15M > 10M max
-        _sendBalanceCheck(nonce, largeBalance, false, block.timestamp);
+        _sendBalanceCheck(nonce, largeBalance, false, vm.getBlockTimestamp());
 
         assertEq(crossChainMasterStrategy.remoteStrategyBalance(), largeBalance);
 

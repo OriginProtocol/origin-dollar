@@ -148,7 +148,7 @@ contract Unit_Concrete_OETHVault_ViewFunctions_Test is Unit_OETHVault_Shared_Tes
 
         assertEq(oethVault.withdrawalRequests(0).withdrawer, matt);
         assertFalse(oethVault.withdrawalRequests(0).claimed);
-        assertEq(oethVault.withdrawalRequests(0).timestamp, block.timestamp);
+        assertEq(oethVault.withdrawalRequests(0).timestamp, vm.getBlockTimestamp());
         assertEq(oethVault.withdrawalRequests(0).amount, 50e18);
         assertEq(oethVault.withdrawalRequests(0).queued, 50e18);
     }

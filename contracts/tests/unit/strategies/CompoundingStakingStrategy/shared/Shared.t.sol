@@ -313,7 +313,7 @@ abstract contract Unit_CompoundingStakingStrategy_Shared_Test is Base {
     function _verifyValidator(uint256 index, uint40 validatorIndex) internal {
         TestValidator storage v = testValidators[index];
         bytes32 pubKeyHash = _hashPubKey(v.publicKey);
-        uint64 nextBlockTimestamp = uint64(block.timestamp);
+        uint64 nextBlockTimestamp = uint64(vm.getBlockTimestamp());
 
         compoundingStakingStrategy.verifyValidator(
             nextBlockTimestamp, validatorIndex, pubKeyHash, _withdrawalCredentialsBytes32(), hex"00"
@@ -346,7 +346,7 @@ abstract contract Unit_CompoundingStakingStrategy_Shared_Test is Base {
 
     /// @dev Snap balances as an arbitrary caller
     function _snapBalances() internal returns (uint64 snapTimestamp) {
-        snapTimestamp = uint64(block.timestamp);
+        snapTimestamp = uint64(vm.getBlockTimestamp());
         vm.prank(alice);
         compoundingStakingStrategy.snapBalances();
     }

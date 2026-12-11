@@ -159,7 +159,7 @@ abstract contract Unit_WOETH_Shared_Test is Base {
     /// @dev Deal WETH to vault as yield, warp 1 second, then call vault.rebase()
     function _rebase(uint256 yieldWETH) internal {
         _dealWETH(address(oethVault), yieldWETH);
-        vm.warp(block.timestamp + 1);
+        vm.warp(vm.getBlockTimestamp() + 1);
         vm.prank(governor);
         oethVault.rebase();
     }

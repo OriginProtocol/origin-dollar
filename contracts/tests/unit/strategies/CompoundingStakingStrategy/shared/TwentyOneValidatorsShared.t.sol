@@ -157,7 +157,7 @@ abstract contract Unit_CompoundingStakingStrategy_TwentyOneValidators_Shared_Tes
     {
         // The legacy test mined each top-up in a new block. Keep the Beacon deposit slot
         // distinct so equal amounts to the same validator produce distinct roots.
-        vm.warp(block.timestamp + SLOT_DURATION);
+        vm.warp(vm.getBlockTimestamp() + SLOT_DURATION);
         TestValidator storage validatorData = testValidators[validatorPosition];
         _depositToStrategy(uint256(amountGwei) * 1 gwei);
 
@@ -226,11 +226,11 @@ abstract contract Unit_CompoundingStakingStrategy_TwentyOneValidators_Shared_Tes
 
         mockWeth.mintTo(address(compoundingStakingStrategy), totals.wethBalance);
         vm.deal(address(compoundingStakingStrategy), totals.ethBalance);
-        mockBeaconRootsContract.setBeaconRoot(block.timestamp, snapshot.blockRoot);
+        mockBeaconRootsContract.setBeaconRoot(vm.getBlockTimestamp(), snapshot.blockRoot);
 
         vm.prank(governor);
         compoundingStakingStrategy.snapBalances();
-        uint64 snapTimestamp = uint64(block.timestamp);
+        uint64 snapTimestamp = uint64(vm.getBlockTimestamp());
 
         vm.expectEmit(true, false, false, true, address(compoundingStakingStrategy));
         emit ICompoundingStakingStrategy.BalancesVerified(
@@ -280,7 +280,7 @@ abstract contract Unit_CompoundingStakingStrategy_TwentyOneValidators_Shared_Tes
         assertEq(totals.ethBalance, 0.345 ether);
         totals.ethBalance = ethBalance;
         vm.deal(address(compoundingStakingStrategy), ethBalance);
-        mockBeaconRootsContract.setBeaconRoot(block.timestamp, snapshot.blockRoot);
+        mockBeaconRootsContract.setBeaconRoot(vm.getBlockTimestamp(), snapshot.blockRoot);
 
         vm.prank(governor);
         compoundingStakingStrategy.snapBalances();

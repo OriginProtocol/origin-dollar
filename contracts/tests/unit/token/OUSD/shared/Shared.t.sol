@@ -130,7 +130,7 @@ abstract contract Unit_OUSD_Shared_Test is Base {
     /// @dev Deal USDC to vault as yield, warp 1 second, then call vault.rebase()
     function _rebase(uint256 yieldUSDC) internal {
         _dealUSDC(address(ousdVault), yieldUSDC);
-        vm.warp(block.timestamp + 1);
+        vm.warp(vm.getBlockTimestamp() + 1);
         vm.prank(governor);
         ousdVault.rebase();
     }

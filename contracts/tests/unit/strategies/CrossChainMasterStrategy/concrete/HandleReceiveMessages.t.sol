@@ -15,7 +15,7 @@ contract Unit_Concrete_CrossChainMasterStrategy_HandleReceiveMessages_Test is
     //////////////////////////////////////////////////////
 
     function test_handleReceiveFinalizedMessage_processesBalanceCheck() public {
-        bytes memory payload = CrossChainStrategyHelper.encodeBalanceCheckMessage(0, 1000e6, false, block.timestamp);
+        bytes memory payload = CrossChainStrategyHelper.encodeBalanceCheckMessage(0, 1000e6, false, vm.getBlockTimestamp());
 
         vm.prank(address(cctpMessageTransmitterMock));
         bool result = crossChainMasterStrategy.handleReceiveFinalizedMessage(
@@ -25,7 +25,7 @@ contract Unit_Concrete_CrossChainMasterStrategy_HandleReceiveMessages_Test is
     }
 
     function test_handleReceiveFinalizedMessage_RevertWhen_calledByNonTransmitter() public {
-        bytes memory payload = CrossChainStrategyHelper.encodeBalanceCheckMessage(0, 0, false, block.timestamp);
+        bytes memory payload = CrossChainStrategyHelper.encodeBalanceCheckMessage(0, 0, false, vm.getBlockTimestamp());
 
         vm.prank(alice);
         vm.expectRevert("Caller is not CCTP transmitter");
@@ -35,7 +35,7 @@ contract Unit_Concrete_CrossChainMasterStrategy_HandleReceiveMessages_Test is
     }
 
     function test_handleReceiveFinalizedMessage_RevertWhen_finalityTooLow() public {
-        bytes memory payload = CrossChainStrategyHelper.encodeBalanceCheckMessage(0, 0, false, block.timestamp);
+        bytes memory payload = CrossChainStrategyHelper.encodeBalanceCheckMessage(0, 0, false, vm.getBlockTimestamp());
 
         vm.prank(address(cctpMessageTransmitterMock));
         vm.expectRevert("Finality threshold too low");
@@ -45,7 +45,7 @@ contract Unit_Concrete_CrossChainMasterStrategy_HandleReceiveMessages_Test is
     }
 
     function test_handleReceiveFinalizedMessage_RevertWhen_unknownSourceDomain() public {
-        bytes memory payload = CrossChainStrategyHelper.encodeBalanceCheckMessage(0, 0, false, block.timestamp);
+        bytes memory payload = CrossChainStrategyHelper.encodeBalanceCheckMessage(0, 0, false, vm.getBlockTimestamp());
 
         vm.prank(address(cctpMessageTransmitterMock));
         vm.expectRevert("Unknown Source Domain");
@@ -55,7 +55,7 @@ contract Unit_Concrete_CrossChainMasterStrategy_HandleReceiveMessages_Test is
     }
 
     function test_handleReceiveFinalizedMessage_RevertWhen_unknownSender() public {
-        bytes memory payload = CrossChainStrategyHelper.encodeBalanceCheckMessage(0, 0, false, block.timestamp);
+        bytes memory payload = CrossChainStrategyHelper.encodeBalanceCheckMessage(0, 0, false, vm.getBlockTimestamp());
 
         vm.prank(address(cctpMessageTransmitterMock));
         vm.expectRevert("Unknown Sender");
@@ -79,7 +79,7 @@ contract Unit_Concrete_CrossChainMasterStrategy_HandleReceiveMessages_Test is
 
     function test_handleReceiveUnfinalizedMessage_RevertWhen_thresholdNot1000() public {
         // Strategy initialized with minFinalityThreshold = 2000
-        bytes memory payload = CrossChainStrategyHelper.encodeBalanceCheckMessage(0, 0, false, block.timestamp);
+        bytes memory payload = CrossChainStrategyHelper.encodeBalanceCheckMessage(0, 0, false, vm.getBlockTimestamp());
 
         vm.prank(address(cctpMessageTransmitterMock));
         vm.expectRevert("Unfinalized messages are not supported");
@@ -93,7 +93,7 @@ contract Unit_Concrete_CrossChainMasterStrategy_HandleReceiveMessages_Test is
         vm.prank(governor);
         crossChainMasterStrategy.setMinFinalityThreshold(1000);
 
-        bytes memory payload = CrossChainStrategyHelper.encodeBalanceCheckMessage(0, 500e6, false, block.timestamp);
+        bytes memory payload = CrossChainStrategyHelper.encodeBalanceCheckMessage(0, 500e6, false, vm.getBlockTimestamp());
 
         vm.prank(address(cctpMessageTransmitterMock));
         bool result = crossChainMasterStrategy.handleReceiveUnfinalizedMessage(
@@ -107,7 +107,7 @@ contract Unit_Concrete_CrossChainMasterStrategy_HandleReceiveMessages_Test is
         vm.prank(governor);
         crossChainMasterStrategy.setMinFinalityThreshold(1000);
 
-        bytes memory payload = CrossChainStrategyHelper.encodeBalanceCheckMessage(0, 0, false, block.timestamp);
+        bytes memory payload = CrossChainStrategyHelper.encodeBalanceCheckMessage(0, 0, false, vm.getBlockTimestamp());
 
         vm.prank(address(cctpMessageTransmitterMock));
         vm.expectRevert("Finality threshold too low");

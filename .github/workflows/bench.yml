@@ -2,8 +2,6 @@ name: CI bench (scratch)
 
 # Throwaway benchmark of fixed job overheads. Lives only on the scratch branch.
 on:
-  push:
-    branches: [clement/ci-fast-scratch]
   workflow_dispatch:
 
 permissions:

@@ -45,7 +45,7 @@ contract Unit_Concrete_OETHVault_Rebase_Test is Unit_OETHVault_Shared_Test {
         _dealWETH(address(oethVault), 2e18);
 
         // Advance time to allow yield calculation
-        vm.warp(block.timestamp + 1);
+        vm.warp(vm.getBlockTimestamp() + 1);
 
         uint256 supplyBefore = oeth.totalSupply();
 
@@ -58,7 +58,7 @@ contract Unit_Concrete_OETHVault_Rebase_Test is Unit_OETHVault_Shared_Test {
 
     function test_rebase_emitsYieldDistribution() public {
         _dealWETH(address(oethVault), 2e18);
-        vm.warp(block.timestamp + 1);
+        vm.warp(vm.getBlockTimestamp() + 1);
 
         // Should emit YieldDistribution event
         vm.expectEmit(false, false, false, false);
@@ -71,7 +71,7 @@ contract Unit_Concrete_OETHVault_Rebase_Test is Unit_OETHVault_Shared_Test {
         // No extra WETH — no yield to distribute
         uint256 supplyBefore = oeth.totalSupply();
 
-        vm.warp(block.timestamp + 1);
+        vm.warp(vm.getBlockTimestamp() + 1);
         vm.prank(governor);
         oethVault.rebase();
 
@@ -90,7 +90,7 @@ contract Unit_Concrete_OETHVault_Rebase_Test is Unit_OETHVault_Shared_Test {
     function test_rebase_sameBlockNoYield() public {
         // Inject yield and advance time so rebase distributes and sets lastRebase
         _dealWETH(address(oethVault), 2e18);
-        vm.warp(block.timestamp + 1);
+        vm.warp(vm.getBlockTimestamp() + 1);
         vm.prank(governor);
         oethVault.rebase();
 
@@ -116,7 +116,7 @@ contract Unit_Concrete_OETHVault_Rebase_Test is Unit_OETHVault_Shared_Test {
 
         // Inject yield
         _dealWETH(address(oethVault), 10e18);
-        vm.warp(block.timestamp + 1);
+        vm.warp(vm.getBlockTimestamp() + 1);
 
         uint256 aliceBefore = oeth.balanceOf(alice);
 
@@ -134,7 +134,7 @@ contract Unit_Concrete_OETHVault_Rebase_Test is Unit_OETHVault_Shared_Test {
         vm.stopPrank();
 
         _dealWETH(address(oethVault), 10e18);
-        vm.warp(block.timestamp + 1);
+        vm.warp(vm.getBlockTimestamp() + 1);
 
         // Should emit YieldDistribution with trustee address and non-zero fee
         vm.expectEmit(true, false, false, false);
@@ -160,7 +160,7 @@ contract Unit_Concrete_OETHVault_Rebase_Test is Unit_OETHVault_Shared_Test {
         // Simulate 1 WETH yield
         _dealWETH(address(oethVault), 1e18);
 
-        vm.warp(block.timestamp + 1);
+        vm.warp(vm.getBlockTimestamp() + 1);
         vm.expectRevert("Fee must not be greater than yield");
         vm.prank(governor);
         oethVault.rebase();
@@ -177,7 +177,7 @@ contract Unit_Concrete_OETHVault_Rebase_Test is Unit_OETHVault_Shared_Test {
 
     function test_previewYield_returnsYieldAmount() public {
         _dealWETH(address(oethVault), 5e18);
-        vm.warp(block.timestamp + 1);
+        vm.warp(vm.getBlockTimestamp() + 1);
 
         uint256 yield = oethVault.previewYield();
         assertGt(yield, 0, "Should preview non-zero yield");
@@ -196,7 +196,7 @@ contract Unit_Concrete_OETHVault_Rebase_Test is Unit_OETHVault_Shared_Test {
         _dealWETH(address(oethVault), 50e18);
 
         // Advance 1 hour
-        vm.warp(block.timestamp + 1 hours);
+        vm.warp(vm.getBlockTimestamp() + 1 hours);
 
         uint256 supplyBefore = oeth.totalSupply();
         vm.prank(governor);
@@ -219,7 +219,7 @@ contract Unit_Concrete_OETHVault_Rebase_Test is Unit_OETHVault_Shared_Test {
 
         // Rebase multiple times
         for (uint256 i = 0; i < 5; i++) {
-            vm.warp(block.timestamp + 1 days);
+            vm.warp(vm.getBlockTimestamp() + 1 days);
             uint256 supplyBefore = oeth.totalSupply();
             vm.prank(governor);
             oethVault.rebase();
@@ -246,7 +246,7 @@ contract Unit_Concrete_OETHVault_Rebase_Test is Unit_OETHVault_Shared_Test {
 
         // Inject yield
         _dealWETH(address(oethVault), 10e18);
-        vm.warp(block.timestamp + 1);
+        vm.warp(vm.getBlockTimestamp() + 1);
 
         vm.prank(governor);
         oethVault.rebase();
@@ -268,7 +268,7 @@ contract Unit_Concrete_OETHVault_Rebase_Test is Unit_OETHVault_Shared_Test {
     function test_mint_doesNotTriggerRebase() public {
         // Inject yield
         _dealWETH(address(oethVault), 5e18);
-        vm.warp(block.timestamp + 1);
+        vm.warp(vm.getBlockTimestamp() + 1);
 
         uint256 mattBefore = oeth.balanceOf(matt);
 

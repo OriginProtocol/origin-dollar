@@ -45,7 +45,7 @@ contract Unit_Concrete_CompoundingStakingStrategy_SlashedValidatorDeposit_Test i
         pendingDepositRoot = compoundingStakingStrategy.depositList(compoundingStakingStrategy.depositListLength() - 1);
 
         // Calculate withdrawable epoch and slot
-        withdrawableEpoch = uint64((block.timestamp - BEACON_GENESIS_TIMESTAMP) / (SLOT_DURATION * SLOTS_PER_EPOCH)) + 4;
+        withdrawableEpoch = uint64((vm.getBlockTimestamp() - BEACON_GENESIS_TIMESTAMP) / (SLOT_DURATION * SLOTS_PER_EPOCH)) + 4;
         withdrawableSlot = withdrawableEpoch * SLOTS_PER_EPOCH;
     }
 
