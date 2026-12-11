@@ -36,10 +36,11 @@ run_forge() {
   forge test --use "$SOLAR" --summary -vvv --mp "$MATCH_PATH" "$@" 2>&1 | tee "$log"
   rc=${PIPESTATUS[0]}
   after=$(pinned_bytes)
-  summary=$(grep -E '^Ran [0-9]+ test suites' "$log" | tail -1 \
-    | sed -E 's/^Ran ([0-9]+) test suites in ([^ ]+) .*: ([0-9]+) tests passed, ([0-9]+) failed, ([0-9]+) skipped.*/suites=\1 tests_s=\2 passed=\3 failed=\4 skipped=\5/')
+  # Sum of the "Suite result" lines (with --summary and failures forge prints no "Ran N test suites" total).
+  summary=$(awk '/^Suite result:/ { n++; p += $4; f += $6; s += $8 }
+    END { printf "suites=%d passed=%d failed=%d skipped=%d", n, p, f, s }' "$log")
   compile=$(grep -oE '(Solar|Solc) [0-9.]+ finished in [0-9.]+m?s' "$log" | head -1 | awk '{ print $NF }')
-  echo "METRICS suite=$SUITE pass=$label rc=$rc wall_s=$(secs "$t" "$(now)") compile=${compile:-none} build_s=$build_s ${summary:-suites=?} cache_bytes=$before->$after"
+  echo "METRICS suite=$SUITE pass=$label rc=$rc wall_s=$(secs "$t" "$(now)") compile=${compile:-none} build_s=$build_s $summary cache_bytes=$before->$after"
   LAST_GREW=$(( after - before ))
   LAST_SIZE=$after
   return "$rc"
