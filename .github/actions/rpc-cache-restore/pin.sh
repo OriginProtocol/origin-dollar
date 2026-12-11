@@ -20,16 +20,16 @@ block='' key='' source=''
 if [ "$mode" = pinned ]; then
   refs=("refs/heads/$DEFAULT_BRANCH")
   [ "$GITHUB_REF" = "refs/heads/$DEFAULT_BRANCH" ] || refs+=("$GITHUB_REF")
-  listed='' failed=''
-  for ref in "${refs[@]}"; do
-    if out=$(gh api -X GET "repos/$GITHUB_REPOSITORY/actions/caches" -f key="rpc-$CHAIN-" -f ref="$ref" \
+  # Both lists in parallel (about 0.5 s each).
+  tmp=$(mktemp -d)
+  for i in "${!refs[@]}"; do
+    gh api -X GET "repos/$GITHUB_REPOSITORY/actions/caches" -f key="rpc-$CHAIN-" -f ref="${refs[$i]}" \
       -f sort=created_at -f direction=desc -f per_page=100 \
-      --jq ".actions_caches[] | \"\(.key) $ref\"" 2>/dev/null); then
-      listed+="$out"$'\n'
-    else
-      failed=1
-    fi
+      --jq ".actions_caches[] | \"\(.key) ${refs[$i]}\"" > "$tmp/$i" 2>/dev/null || touch "$tmp/failed" &
   done
+  wait
+  listed=$(cat "$tmp"/[0-9]*)
+  failed=$([ -e "$tmp/failed" ] && echo 1 || true)
   [ -z "$failed" ] || echo "::warning::$CHAIN: could not list the RPC caches (needs permissions: actions: read)"
   # Highest block first, then the biggest cache of that block (the most complete one).
   best=$(printf '%s' "$listed" | grep -E "^rpc-$CHAIN-[0-9]+-[0-9]+ " | sort -t- -k3,3nr -k4,4nr | head -1 || true)
