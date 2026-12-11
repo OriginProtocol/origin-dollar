@@ -1,0 +1,55 @@
+name: "Pin the fork block and restore its RPC cache"
+description: >-
+  Picks the fork block of one chain and restores forge's RPC cache file for that block.
+  The pin follows the caches, not a formula: in `pinned` mode it is the newest block for which a cache exists on
+  the default branch or on the run's own ref, so a pull request never fetches the whole state again.
+  With no such cache (or in `fresh`/`refresh` mode) it is a fresh finalized block, and the run is cold.
+  Exports FORK_BLOCK_NUMBER_<CHAIN> plus RPC_PATH_<CHAIN>, RPC_FILE_<CHAIN> and RPC_BYTES_<CHAIN> for
+  rpc-cache-save. Reads the RPC URL from <CHAIN>_PROVIDER_URL and MODE / AGE_HOURS from the environment.
+
+inputs:
+  chain:
+    description: "mainnet, base or hyperevm"
+    required: true
+
+runs:
+  using: "composite"
+  steps:
+    - name: Pin the ${{ inputs.chain }} fork block
+      id: pin
+      shell: bash
+      env:
+        CHAIN: ${{ inputs.chain }}
+        GH_TOKEN: ${{ github.token }}
+        DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+      run: bash "$GITHUB_ACTION_PATH/pin.sh"
+
+    - name: Restore the ${{ inputs.chain }} RPC cache
+      id: restore
+      if: steps.pin.outputs.key != ''
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        # The path is part of the cache version: rpc-cache-save must use the very same string.
+        path: ${{ steps.pin.outputs.path }}
+        key: ${{ steps.pin.outputs.key }}
+
+    - name: Measure the ${{ inputs.chain }} RPC cache
+      shell: bash
+      env:
+        CHAIN: ${{ inputs.chain }}
+        KEY: ${{ steps.pin.outputs.key }}
+        HIT: ${{ steps.restore.outputs.cache-hit }}
+        SOURCE: ${{ steps.pin.outputs.source }}
+        PIN_DONE_MS: ${{ steps.pin.outputs.done_ms }}
+        LOOKUP_MS: ${{ steps.pin.outputs.lookup_ms }}
+      run: |
+        upper=${CHAIN^^}
+        file_var=RPC_FILE_$upper block_var=FORK_BLOCK_NUMBER_$upper
+        file=${!file_var}
+        bytes=$([ -f "$file" ] && stat -c %s "$file" || echo 0)
+        echo "RPC_BYTES_$upper=$bytes" >> "$GITHUB_ENV"
+        restore_ms=$([ -n "$KEY" ] && echo $(( $(date +%s%3N) - PIN_DONE_MS )) || echo 0)
+        if [ -n "$KEY" ] && [ "$HIT" != true ]; then
+          echo "::warning::$CHAIN: cache $KEY was listed but not restored. The run is cold."
+        fi
+        echo "PIN chain=$CHAIN block=${!block_var} source=$SOURCE key=${KEY:-none} bytes=$bytes lookup_ms=$LOOKUP_MS restore_ms=$restore_ms"

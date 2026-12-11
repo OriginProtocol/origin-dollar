@@ -8,6 +8,10 @@ inputs:
     description: "'true' to keep anvil in the cache as well. Left out by default: only the Anvil node tests start it."
     required: false
     default: "false"
+  cast:
+    description: "'true' to keep cast in the cache as well. Only the mainnet fork tests need it (BeaconRoots calls it through ffi)."
+    required: false
+    default: "false"
 
 outputs:
   cache-hit:
@@ -26,6 +30,7 @@ runs:
       working-directory: contracts
       env:
         WITH_ANVIL: ${{ inputs.anvil == 'true' && 'true' || '' }}
+        WITH_CAST: ${{ inputs.cast == 'true' && 'true' || '' }}
       run: |
         # The Makefile is the single source for the Foundry, Solar and solc versions.
         read_var() { sed -nE "s/^$1[[:space:]]*:=[[:space:]]*([^[:space:]#]+).*/\1/p" Makefile; }
@@ -40,7 +45,7 @@ runs:
         deps=$({ awk '/^\[/ { in_deps = ($0 == "[dependencies]") } in_deps' foundry.toml; cat soldeer.lock install-deps.sh; } | sha256sum | cut -c1-16)
         {
           echo "foundry=$foundry"
-          echo "key=tools-v1-$RUNNER_OS-$RUNNER_ARCH-foundry-$foundry-${solar/:/-}-solc-$solc-deps-$deps${WITH_ANVIL:+-anvil}"
+          echo "key=tools-v1-$RUNNER_OS-$RUNNER_ARCH-foundry-$foundry-${solar/:/-}-solc-$solc-deps-$deps${WITH_ANVIL:+-anvil}${WITH_CAST:+-cast}"
         } >> "$GITHUB_OUTPUT"
         # Later steps compile with `--use "$SOLAR"` or `--use "$SOLC"`.
         { echo "SOLAR=$solar"; echo "SOLC=$solc"; } >> "$GITHUB_ENV"
@@ -71,6 +76,7 @@ runs:
       env:
         FOUNDRY: ${{ steps.versions.outputs.foundry }}
         KEEP_ANVIL: ${{ inputs.anvil == 'true' && 'anvil' || 'forge' }}
+        KEEP_CAST: ${{ inputs.cast == 'true' && 'cast' || 'forge' }}
         GH_TOKEN: ${{ github.token }}
       run: |
         # Foundry release archive, checked against the build provenance published by foundry-rs.
@@ -95,8 +101,8 @@ runs:
         forge build --use "$SOLC" contracts/utils/StableMath.sol --out "$tmp/solc" --cache-path "$tmp/solc-cache"
         rm -rf "$tmp"
 
-        # Keep forge (and anvil when asked for): drop the other binaries of the release.
-        find "$HOME/.foundry/bin" ! -type d ! -name forge ! -name "$KEEP_ANVIL" -delete
+        # Keep forge (and anvil or cast when asked for): drop the other binaries of the release.
+        find "$HOME/.foundry/bin" ! -type d ! -name forge ! -name "$KEEP_ANVIL" ! -name "$KEEP_CAST" -delete
 
     - name: Save toolchain and dependencies
       if: steps.cache.outputs.cache-hit != 'true'

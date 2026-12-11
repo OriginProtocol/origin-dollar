@@ -1,0 +1,38 @@
+name: "Save the RPC cache"
+description: >-
+  Saves forge's RPC cache file of one chain's pinned block under rpc-<chain>-<block>-<bytes> when it grew by more
+  than 10% since rpc-cache-restore: the tests fetched state that was not cached. Runs whatever the test result
+  (call it with `if: !cancelled()`): red suites must be cached too.
+
+inputs:
+  chain:
+    description: "mainnet, base or hyperevm"
+    required: true
+
+runs:
+  using: "composite"
+  steps:
+    - name: Check the ${{ inputs.chain }} RPC cache
+      id: check
+      shell: bash
+      env:
+        CHAIN: ${{ inputs.chain }}
+      run: |
+        upper=${CHAIN^^}
+        file_var=RPC_FILE_$upper path_var=RPC_PATH_$upper bytes_var=RPC_BYTES_$upper block_var=FORK_BLOCK_NUMBER_$upper
+        file=${!file_var:-}
+        before=${!bytes_var:-0}
+        after=$([ -n "$file" ] && [ -f "$file" ] && stat -c %s "$file" || echo 0)
+        if [ "$after" -gt $(( before + before / 10 )) ]; then
+          echo "$CHAIN: RPC cache grew from $before to $after bytes, saving it"
+          { echo "key=rpc-$CHAIN-${!block_var}-$after"; echo "path=${!path_var}"; } >> "$GITHUB_OUTPUT"
+        else
+          echo "$CHAIN: RPC cache $before -> $after bytes, not saving"
+        fi
+
+    - name: Save the ${{ inputs.chain }} RPC cache
+      if: ${{ !cancelled() && steps.check.outputs.key != '' }}
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.check.outputs.path }}
+        key: ${{ steps.check.outputs.key }}

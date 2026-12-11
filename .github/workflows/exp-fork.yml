@@ -1,0 +1,129 @@
+name: Fork tests (experiment)
+
+# SCRATCH experiment: fork and smoke suites on a pinned block with a cached RPC state.
+#   mode pinned  (push, default): newest block with an RPC cache on master or on this ref; cold fresh block if none.
+#   mode refresh (nightly on master): fresh block, one job per chain (fork + smoke together, so the cache holds
+#                both), runs until the cache stops growing, then saves it. The pinned runs move to that block.
+#   mode fresh   (escape hatch): fresh block, cold, for state newer than the pin. Saves like a pinned run.
+#   layout: 6 jobs (kind x chain), 3 (one per chain) or 1. Refresh always uses 3.
+on:
+  push:
+    branches: [clement/ci-exp-fork]
+  workflow_dispatch:
+    inputs:
+      mode:
+        type: choice
+        options: [pinned, refresh, fresh]
+        default: pinned
+      layout:
+        type: choice
+        options: ["6", "3", "1"]
+        default: "6"
+      age_hours:
+        description: "fresh/refresh only: pin this many hours before the finalized block"
+        type: number
+        default: 0
+
+permissions:
+  contents: read
+  actions: read # list the RPC caches to find the pin
+
+defaults:
+  run:
+    working-directory: contracts
+
+env:
+  MODE: ${{ inputs.mode || 'pinned' }}
+  AGE_HOURS: ${{ inputs.age_hours || 0 }}
+  # forge 1.10.1 isolates every top-level call by default, which runs the smoke deploy scripts out of gas.
+  FOUNDRY_ISOLATE: "false"
+
+jobs:
+  test:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include: >-
+          ${{ fromJSON(
+          (inputs.mode == 'refresh' || inputs.layout == '3') && '[
+          {"name":"Fork+Smoke (Mainnet)","suite":"mainnet","chains":"mainnet","paths":"tests/{fork,smoke}/mainnet/**"},
+          {"name":"Fork+Smoke (Base)","suite":"base","chains":"base","paths":"tests/{fork,smoke}/base/**"},
+          {"name":"Fork+Smoke (HyperEVM)","suite":"hyperevm","chains":"hyperevm","paths":"tests/{fork,smoke}/hyperevm/**"}]'
+          || inputs.layout == '1' && '[
+          {"name":"Fork+Smoke (all chains)","suite":"all","chains":"mainnet base hyperevm","paths":"tests/{fork,smoke}/{mainnet,base,hyperevm}/**"}]'
+          || '[
+          {"name":"Fork Tests (Mainnet)","suite":"fork-mainnet","chains":"mainnet","paths":"tests/fork/mainnet/**"},
+          {"name":"Fork Tests (Base)","suite":"fork-base","chains":"base","paths":"tests/fork/base/**"},
+          {"name":"Fork Tests (HyperEVM)","suite":"fork-hyperevm","chains":"hyperevm","paths":"tests/fork/hyperevm/**"},
+          {"name":"Smoke Tests (Mainnet)","suite":"smoke-mainnet","chains":"mainnet","paths":"tests/smoke/mainnet/**"},
+          {"name":"Smoke Tests (Base)","suite":"smoke-base","chains":"base","paths":"tests/smoke/base/**"},
+          {"name":"Smoke Tests (HyperEVM)","suite":"smoke-hyperevm","chains":"hyperevm","paths":"tests/smoke/hyperevm/**"}]'
+          ) }}
+    env:
+      MAINNET_PROVIDER_URL: ${{ secrets.PROVIDER_URL }}
+      BASE_PROVIDER_URL: ${{ secrets.BASE_PROVIDER_URL }}
+      HYPEREVM_PROVIDER_URL: ${{ secrets.HYPEREVM_PROVIDER_URL }}
+    steps:
+      - name: Checkout
+        working-directory: ${{ github.workspace }}
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+          curl -fsSL --max-time 30 -H "$auth" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/archive/$GITHUB_SHA.tar.gz" \
+            | tar -xz --strip-components=1 && exit 0
+          echo "::warning::Tarball checkout failed, falling back to git fetch"
+          git -c init.defaultBranch=main init -q .
+          git -c "http.extraheader=$auth" fetch -q --depth 1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$GITHUB_SHA"
+          git checkout -q -f FETCH_HEAD
+
+      - name: Setup environment
+        uses: ./.github/actions/setup
+        with:
+          # BeaconRoots (mainnet fork tests) runs `cast block` through ffi.
+          cast: ${{ contains(matrix.paths, 'fork') && contains(matrix.chains, 'mainnet') }}
+
+      # One restore per chain of the job: the pinned block's cache file, rpc-<chain>-<block>-<bytes>.
+      - name: RPC cache (mainnet)
+        if: contains(matrix.chains, 'mainnet')
+        uses: ./.github/actions/rpc-cache-restore
+        with:
+          chain: mainnet
+      - name: RPC cache (base)
+        if: contains(matrix.chains, 'base')
+        uses: ./.github/actions/rpc-cache-restore
+        with:
+          chain: base
+      - name: RPC cache (hyperevm)
+        if: contains(matrix.chains, 'hyperevm')
+        uses: ./.github/actions/rpc-cache-restore
+        with:
+          chain: hyperevm
+
+      - name: Run tests
+        id: tests
+        env:
+          SUITE: ${{ matrix.suite }}
+          MATCH_PATH: ${{ matrix.paths }}
+          CHAINS: ${{ matrix.chains }}
+        run: bash ../.github/scripts/fork-test.sh
+
+      # Saved whatever the test result (red suites must be cached too), but not when the run was cancelled.
+      - name: Save RPC cache (mainnet)
+        if: ${{ !cancelled() && steps.tests.conclusion != 'skipped' && contains(matrix.chains, 'mainnet') }}
+        uses: ./.github/actions/rpc-cache-save
+        with:
+          chain: mainnet
+      - name: Save RPC cache (base)
+        if: ${{ !cancelled() && steps.tests.conclusion != 'skipped' && contains(matrix.chains, 'base') }}
+        uses: ./.github/actions/rpc-cache-save
+        with:
+          chain: base
+      - name: Save RPC cache (hyperevm)
+        if: ${{ !cancelled() && steps.tests.conclusion != 'skipped' && contains(matrix.chains, 'hyperevm') }}
+        uses: ./.github/actions/rpc-cache-save
+        with:
+          chain: hyperevm
