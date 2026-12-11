@@ -59,8 +59,17 @@ jobs:
           version: v1.7.1
       - run: pnpm run test:anvil
 
-  # ── A: one job, every check concurrently in one shell step ──
-  one-shell:
+  # ╔══════════════════════════════════════════════════════════════════════════════╗
+  # ║  JS / Solidity lint and the JS tests: two jobs, each check a parallel step    ║
+  # ╚══════════════════════════════════════════════════════════════════════════════╝
+  # Both jobs:
+  #   - check out the tarball of the commit (no .git: nothing here calls git);
+  #   - take Node 22 from the runner's tool cache (ubuntu-latest defaults to Node 24): no setup-node;
+  #   - restore contracts/node_modules itself from the cache and call node_modules/.bin/* directly: no pnpm,
+  #     no npx. On a miss, `corepack pnpm install` (pnpm version from packageManager), then save.
+  # Each check is its own step of a `parallel:` group: own log, own status, and a failure does not stop the others.
+  lint:
+    name: Lint (JS, Solidity)
     runs-on: ubuntu-latest
     steps:
       - &checkout
@@ -76,17 +85,15 @@ jobs:
           git -c init.defaultBranch=main init -q .
           git -c "http.extraheader=$auth" fetch -q --depth 1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$GITHUB_SHA"
           git checkout -q -f FETCH_HEAD
-      - &node-anvil
+      - &node
         name: Node 22 and cache key
         id: node
-        env:
-          WITH_ANVIL: "true"
-        run: &node-run |
-          # Node 22 from the runner's tool cache (ubuntu-latest defaults to Node 24): no download.
+        run: |
           bin=$(ls -d "$RUNNER_TOOL_CACHE"/node/22.*/x64/bin | sort -V | tail -1)
           echo "$bin" >> "$GITHUB_PATH"
-          # node_modules holds native addons: the key has the OS, the arch and the Node ABI, plus the git blob ids
-          # of the files that decide what pnpm installs. Anvil comes from the Foundry release named in the Makefile.
+          # node_modules holds native addons (keccak): the key has the OS, the arch and the Node ABI, plus the
+          # git blob ids of the files that decide what pnpm installs. The test job adds anvil, from the Foundry
+          # release named in the Makefile.
           files=$(git hash-object package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc | sha256sum | cut -c1-16)
           key="nm-v2-$RUNNER_OS-$RUNNER_ARCH-abi$("$bin/node" -p process.versions.modules)-$files"
           if [ "$WITH_ANVIL" = true ]; then
@@ -96,8 +103,8 @@ jobs:
             echo "foundry=$foundry" >> "$GITHUB_OUTPUT"
           fi
           echo "key=$key" >> "$GITHUB_OUTPUT"
-      - &restore-anvil
-        name: Restore node_modules and anvil
+      - &restore
+        name: Restore node_modules
         id: nm
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -105,8 +112,8 @@ jobs:
             contracts/node_modules
             ~/.anvil
           key: ${{ steps.node.outputs.key }}
-      - &install-anvil
-        name: Install node_modules and anvil (cache miss)
+      - &install
+        name: Install node_modules (cache miss)
         if: steps.nm.outputs.cache-hit != 'true'
         env:
           COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
@@ -115,6 +122,7 @@ jobs:
         run: |
           corepack pnpm install --frozen-lockfile
           if [ -n "$FOUNDRY" ]; then
+            # anvil only, kept off PATH: only the Anvil node tests put it there.
             archive="$RUNNER_TEMP/foundry.tar.gz"
             curl -fsSL --retry 3 --retry-all-errors -o "$archive" \
               "https://github.com/foundry-rs/foundry/releases/download/$FOUNDRY/foundry_${FOUNDRY}_linux_amd64.tar.gz"
@@ -122,8 +130,8 @@ jobs:
             mkdir -p ~/.anvil
             tar -xzf "$archive" -C ~/.anvil anvil
           fi
-      - &save-anvil
-        name: Save node_modules and anvil
+      - &save
+        name: Save node_modules
         if: steps.nm.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -131,78 +139,45 @@ jobs:
             contracts/node_modules
             ~/.anvil
           key: ${{ steps.node.outputs.key }}
-      - name: Checks and tests, concurrently
-        run: &all-shell |
-          B=node_modules/.bin L=$RUNNER_TEMP/logs; mkdir -p $L
-          t0=$(date +%s%N)
-          run() { local n=$1; shift; ( "$@" > $L/$n.log 2>&1; echo $? > $L/$n.rc; echo $(( ($(date +%s%N) - t0) / 1000000 )) > $L/$n.ms ) & }
-          names=""
-          job() { names="$names $1"; run "$@"; }
-          if [ "${PART:-all}" != tests ]; then
-            job prettier-js $B/prettier -c "*.js" "scripts/**/*.js" "tasks/**/*.js" "utils/**/*.js"
-            job prettier-sol $B/prettier -c --plugin=prettier-plugin-solidity "contracts/**/*.sol"
-            job eslint $B/eslint "tasks/**/*.js" "scripts/lib/**/*.js" "scripts/test/**/*.js" "utils/runtime-helpers.js" "tasks/**/*.ts"
-            job solhint $B/solhint "contracts/**/*.sol"
-          fi
-          if [ "${PART:-all}" != lint ]; then
-            job tsc $B/tsc --noEmit
-            # No forge on PATH: these tests fake it with a shim.
-            job test-scripts node --test scripts/test/check-storage-upgrade.test.js scripts/test/storage-upgrade.test.js
-            job test-tasks $B/mocha --require ts-node/register "tasks/test/**/*.js" --ignore tasks/test/anvil.js
-            job test-brownie python3 -m unittest discover -s ../brownie/tests -p 'test_*.py'
-            job test-anvil env PATH="$HOME/.anvil:$PATH" $B/mocha --require ts-node/register tasks/test/anvil.js
-          fi
-          wait
-          fail=0
-          for n in $names; do
-            rc=$(cat $L/$n.rc)
-            echo "::group::$n (exit $rc, done at $(cat $L/$n.ms) ms)"; cat $L/$n.log; echo "::endgroup::"
-            [ "$rc" = 0 ] || { echo "::error::$n failed"; fail=1; }
-          done
-          exit $fail
+      - &lint-checks
+        parallel:
+          - name: Prettier (JS)
+            run: node_modules/.bin/prettier -c "*.js" "scripts/**/*.js" "tasks/**/*.js" "utils/**/*.js"
+          - name: Prettier (Solidity)
+            run: node_modules/.bin/prettier -c --plugin=prettier-plugin-solidity "contracts/**/*.sol"
+          - name: ESLint (JS and TS)
+            run: node_modules/.bin/eslint "tasks/**/*.js" "scripts/lib/**/*.js" "scripts/test/**/*.js" "utils/runtime-helpers.js" "tasks/**/*.ts"
+          - name: Solhint
+            run: node_modules/.bin/solhint "contracts/**/*.sol"
 
-  # ── B: one job, every check as its own parallel step ──
-  one-par:
+  tests:
+    name: JS tests
     runs-on: ubuntu-latest
+    env:
+      WITH_ANVIL: "true"
     steps:
       - *checkout
-      - *node-anvil
-      - *restore-anvil
-      - *install-anvil
-      - *save-anvil
-      - parallel:
-          - &p-prettier-js
-            name: Prettier (JS)
-            run: node_modules/.bin/prettier -c "*.js" "scripts/**/*.js" "tasks/**/*.js" "utils/**/*.js"
-          - &p-prettier-sol
-            name: Prettier (Solidity)
-            run: node_modules/.bin/prettier -c --plugin=prettier-plugin-solidity "contracts/**/*.sol"
-          - &p-eslint
-            name: ESLint (JS and TS)
-            run: node_modules/.bin/eslint "tasks/**/*.js" "scripts/lib/**/*.js" "scripts/test/**/*.js" "utils/runtime-helpers.js" "tasks/**/*.ts"
-          - &p-solhint
-            name: Solhint
-            run: node_modules/.bin/solhint "contracts/**/*.sol"
-          - &p-tsc
-            name: Typecheck
+      - *node
+      - *restore
+      - *install
+      - *save
+      - &test-checks
+        parallel:
+          - name: Typecheck
             run: node_modules/.bin/tsc --noEmit
-          - &p-scripts
-            name: Script tests (no forge on PATH)
+          - name: Script tests (no forge on PATH)
             run: |
-              if command -v forge; then echo "::error::forge must not be on PATH for the script tests"; exit 1; fi
+              if command -v forge; then echo "::error::forge must not be on PATH: these tests fake it"; exit 1; fi
               node --test scripts/test/check-storage-upgrade.test.js scripts/test/storage-upgrade.test.js
-          - &p-tasks
-            name: Ops task tests
+          - name: Ops task tests
             run: node_modules/.bin/mocha --require ts-node/register "tasks/test/**/*.js" --ignore tasks/test/anvil.js
-          - &p-brownie
-            name: Brownie bridge tests
+          - name: Brownie bridge tests
             run: python3 -m unittest discover -s ../brownie/tests -p 'test_*.py'
-          - &p-anvil
-            name: Anvil node tests
+          - name: Anvil node tests
             run: PATH="$HOME/.anvil:$PATH" node_modules/.bin/mocha --require ts-node/register tasks/test/anvil.js
 
-  # ── C: as B, with the checkout and the restore side by side (key from the API) ──
-  one-par-bg:
+  # ── Variant: checkout and node_modules restore side by side (key from the API) ──
+  lint-bg:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -215,7 +190,7 @@ jobs:
           auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
           curl -fsSL --max-time 30 -H "$auth" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/archive/$GITHUB_SHA.tar.gz" \
             | tar -xz --strip-components=1
-      - name: Node 22 and cache key (from the API, no checkout needed)
+      - name: Node 22 and cache key (from the API)
         id: node
         working-directory: ${{ github.workspace }}
         env:
@@ -224,16 +199,19 @@ jobs:
           set -euo pipefail
           bin=$(ls -d "$RUNNER_TOOL_CACHE"/node/22.*/x64/bin | sort -V | tail -1)
           echo "$bin" >> "$GITHUB_PATH"
-          s=$(date +%s%N)
-          ls=$(curl -fsS -H "Authorization: Bearer $TOKEN" "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/contents/contracts?ref=$GITHUB_SHA")
-          mk=$(curl -fsS -H "Authorization: Bearer $TOKEN" -H "Accept: application/vnd.github.raw" "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/contents/contracts/Makefile?ref=$GITHUB_SHA")
-          echo "API calls: $(( ($(date +%s%N) - s) / 1000000 )) ms"
+          api() { curl -fsS --max-time 10 -H "Authorization: Bearer $TOKEN" "$@"; }
+          ls=$(api "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/contents/contracts?ref=$GITHUB_SHA")
           files=$(for f in package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc; do
             jq -er --arg f "$f" '.[] | select(.name == $f) | .sha' <<< "$ls"; done | sha256sum | cut -c1-16)
-          foundry=$(sed -nE 's/^FOUNDRY[[:space:]]*:=[[:space:]]*([^[:space:]#]+).*/\1/p' <<< "$mk")
-          echo "key=nm-v2-$RUNNER_OS-$RUNNER_ARCH-abi$("$bin/node" -p process.versions.modules)-$files-anvil-$foundry" >> "$GITHUB_OUTPUT"
-          echo "foundry=$foundry" >> "$GITHUB_OUTPUT"
-      - name: Restore node_modules and anvil
+          key="nm-v2-$RUNNER_OS-$RUNNER_ARCH-abi$("$bin/node" -p process.versions.modules)-$files"
+          if [ "${WITH_ANVIL:-}" = true ]; then
+            mk=$(api -H "Accept: application/vnd.github.raw" "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/contents/contracts/Makefile?ref=$GITHUB_SHA")
+            foundry=$(sed -nE 's/^FOUNDRY[[:space:]]*:=[[:space:]]*([^[:space:]#]+).*/\1/p' <<< "$mk")
+            key="$key-anvil-$foundry"
+            echo "foundry=$foundry" >> "$GITHUB_OUTPUT"
+          fi
+          echo "key=$key" >> "$GITHUB_OUTPUT"
+      - name: Restore node_modules
         id: nm
         background: true
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -243,101 +221,56 @@ jobs:
             ~/.anvil
           key: ${{ steps.node.outputs.key }}
       - wait: [checkout, nm]
-      - name: Check the key against the checked-out files
-        env:
-          KEY: ${{ steps.node.outputs.key }}
-          WITH_ANVIL: "true"
-        run: |
-          files=$(git hash-object package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc | sha256sum | cut -c1-16)
-          foundry=$(sed -nE 's/^FOUNDRY[[:space:]]*:=[[:space:]]*([^[:space:]#]+).*/\1/p' Makefile)
-          expected="nm-v2-$RUNNER_OS-$RUNNER_ARCH-abi$(node -p process.versions.modules)-$files-anvil-$foundry"
-          [ "$KEY" = "$expected" ] || { echo "::error::key $KEY != $expected"; exit 1; }
-      - *install-anvil
-      - *save-anvil
-      - parallel:
-          - *p-prettier-js
-          - *p-prettier-sol
-          - *p-eslint
-          - *p-solhint
-          - *p-tsc
-          - *p-scripts
-          - *p-tasks
-          - *p-brownie
-          - *p-anvil
+      - *install
+      - *save
+      - *lint-checks
 
-  # ── D: two jobs (lint | typecheck + tests), parallel steps ──
-  two-lint:
+  tests-bg:
     runs-on: ubuntu-latest
+    env:
+      WITH_ANVIL: "true"
     steps:
-      - *checkout
-      - &node-plain
-        name: Node 22 and cache key
+      - name: Checkout
+        id: checkout
+        background: true
+        working-directory: ${{ github.workspace }}
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+          curl -fsSL --max-time 30 -H "$auth" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/archive/$GITHUB_SHA.tar.gz" \
+            | tar -xz --strip-components=1
+      - name: Node 22 and cache key (from the API)
         id: node
-        run: *node-run
-      - &restore-plain
-        name: Restore node_modules
+        working-directory: ${{ github.workspace }}
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          bin=$(ls -d "$RUNNER_TOOL_CACHE"/node/22.*/x64/bin | sort -V | tail -1)
+          echo "$bin" >> "$GITHUB_PATH"
+          api() { curl -fsS --max-time 10 -H "Authorization: Bearer $TOKEN" "$@"; }
+          ls=$(api "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/contents/contracts?ref=$GITHUB_SHA")
+          files=$(for f in package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc; do
+            jq -er --arg f "$f" '.[] | select(.name == $f) | .sha' <<< "$ls"; done | sha256sum | cut -c1-16)
+          key="nm-v2-$RUNNER_OS-$RUNNER_ARCH-abi$("$bin/node" -p process.versions.modules)-$files"
+          if [ "${WITH_ANVIL:-}" = true ]; then
+            mk=$(api -H "Accept: application/vnd.github.raw" "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/contents/contracts/Makefile?ref=$GITHUB_SHA")
+            foundry=$(sed -nE 's/^FOUNDRY[[:space:]]*:=[[:space:]]*([^[:space:]#]+).*/\1/p' <<< "$mk")
+            key="$key-anvil-$foundry"
+            echo "foundry=$foundry" >> "$GITHUB_OUTPUT"
+          fi
+          echo "key=$key" >> "$GITHUB_OUTPUT"
+      - name: Restore node_modules
         id: nm
+        background: true
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: contracts/node_modules
+          path: |
+            contracts/node_modules
+            ~/.anvil
           key: ${{ steps.node.outputs.key }}
-      - &install-plain
-        name: Install node_modules (cache miss)
-        if: steps.nm.outputs.cache-hit != 'true'
-        env:
-          COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
-        run: corepack pnpm install --frozen-lockfile
-      - &save-plain
-        name: Save node_modules
-        if: steps.nm.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: contracts/node_modules
-          key: ${{ steps.node.outputs.key }}
-      - parallel:
-          - *p-prettier-js
-          - *p-prettier-sol
-          - *p-eslint
-          - *p-solhint
-
-  two-tests:
-    runs-on: ubuntu-latest
-    steps:
-      - *checkout
-      - *node-anvil
-      - *restore-anvil
-      - *install-anvil
-      - *save-anvil
-      - parallel:
-          - *p-tsc
-          - *p-scripts
-          - *p-tasks
-          - *p-brownie
-          - *p-anvil
-
-  # ── E: same split as D, each job one shell step ──
-  shell-lint:
-    runs-on: ubuntu-latest
-    steps:
-      - *checkout
-      - *node-plain
-      - *restore-plain
-      - *install-plain
-      - *save-plain
-      - name: Lint, concurrently
-        env:
-          PART: lint
-        run: *all-shell
-
-  shell-tests:
-    runs-on: ubuntu-latest
-    steps:
-      - *checkout
-      - *node-anvil
-      - *restore-anvil
-      - *install-anvil
-      - *save-anvil
-      - name: Typecheck and tests, concurrently
-        env:
-          PART: tests
-        run: *all-shell
+      - wait: [checkout, nm]
+      - *install
+      - *save
+      - *test-checks
