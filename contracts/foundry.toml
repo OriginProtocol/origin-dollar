@@ -24,6 +24,10 @@ ignored_error_codes = [
 ]
 ignored_warnings_from = ["contracts/mocks", "tests/mocks"]
 ffi = true
+# Run each test as one transaction. With isolation (forge's default), forge 1.10 caps every
+# top-level call at the fork block's gas limit, and the smoke setUp applies all pending deploy
+# scripts in a single DeployManager.run() call, which needs more than a mainnet or Base block.
+isolate = false
 fs_permissions = [
   { access = "read-write", path = "./build" },
   { access = "read-write", path = "./out" },
