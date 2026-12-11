@@ -204,9 +204,10 @@ jobs:
         name: Size gate inputs
         id: sizes
         env:
-          INPUTS: ${{ hashFiles('contracts/contracts/**', 'contracts/lib/**', 'contracts/foundry.toml', 'contracts/soldeer.lock', 'contracts/install-deps.sh') }}
           RESTORED: ${{ steps.sizes-cache.outputs.cache-matched-key }}
         run: |
+          # Everything the solc build reads: contracts/, lib/, the config, and what decides dependencies/.
+          INPUTS=$({ find contracts lib -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum; sha256sum foundry.toml soldeer.lock install-deps.sh; } | sha256sum)
           forge_version=$(forge --version | sed -n 's/^forge Version: //p')
           key="sizes-v1-$RUNNER_OS-solc-$SOLC-forge-$forge_version-${INPUTS:0:24}"
           echo "key=$key" >> "$GITHUB_OUTPUT"
