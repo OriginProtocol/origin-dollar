@@ -1,0 +1,211 @@
+name: Foundry
+
+# Fast checks, on every pull request and every push to master. Everything compiles with Solar, except the
+# contract size gate (solc, the deployment compiler). The slow checks are in nightly.yml.
+on:
+  pull_request:
+    types: [opened, reopened, synchronize]
+  push:
+    branches:
+      - master
+      - clement/ci-exp-forge # SCRATCH: remove before the pull request
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A new push to a pull request cancels the run of the previous one. Other runs (pushes to master, manual) each
+# get their own group, so none of them is cancelled or left pending.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    # Explicit bash: GitHub then runs it with -o pipefail, so `forge ... | tee` keeps forge's exit code.
+    shell: bash
+    working-directory: contracts
+
+# How every job starts:
+#   1. Cache restores, as background steps, before the checkout. Their exact keys depend on files of the
+#      repository (versions in contracts/Makefile), so each restore takes the newest cache of its prefix.
+#   2. Checkout: the tarball of the commit (about 1s, no git history), with a plain git fetch as fallback.
+#   3. wait-all, then the Tools action checks that the restored toolchain is the one this commit needs, and
+#      installs and saves it when it is not.
+#
+# Build caches (out/ + cache/ of forge). forge decides what to recompile from content hashes, so a restored
+# cache from any older commit is safe: changed files and everything that imports them are recompiled, and a
+# contract reached only through vm.deployCode is rebuilt too (forge test compiles all of contracts/). Each cache
+# is produced by the same command that consumes it, and saved under a new key only when that command compiled
+# something. forge leaves the artifact of a deleted source file in out/; prune-forge-out.py removes it before
+# anything reads out/ from disk.
+jobs:
+  # ╔══════════════════════════════════════════════════════════════════════════════╗
+  # ║                                   BUILD                                      ║
+  # ╚══════════════════════════════════════════════════════════════════════════════╝
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    steps:
+      - &restore-tools
+        name: Restore toolchain
+        id: tools
+        background: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.foundry/bin
+            ~/.foundry/solar
+            contracts/dependencies
+          key: tools-v2-forge-${{ runner.os }}-${{ runner.arch }}-
+          restore-keys: tools-v2-forge-${{ runner.os }}-${{ runner.arch }}-
+      - name: Restore solc
+        id: solc
+        background: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.svm
+          key: solc-v2-${{ runner.os }}-${{ runner.arch }}-
+          restore-keys: solc-v2-${{ runner.os }}-${{ runner.arch }}-
+      - name: Restore size gate build
+        id: sizes-cache
+        background: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            contracts/out-solc
+            contracts/cache-solc
+          key: sizes-v1-${{ runner.os }}-
+          restore-keys: sizes-v1-${{ runner.os }}-
+      - name: Restore Solar build
+        id: build-cache
+        background: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            contracts/out
+            contracts/cache
+          key: forge-all-v1-${{ runner.os }}-
+          restore-keys: forge-all-v1-${{ runner.os }}-
+
+      - &checkout
+        name: Checkout
+        working-directory: ${{ github.workspace }}
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+          curl -fsSL --max-time 30 -H "$auth" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/archive/$GITHUB_SHA.tar.gz" \
+            | tar -xz --strip-components=1 && exit 0
+          echo "::warning::Tarball checkout failed, falling back to git fetch"
+          git -c init.defaultBranch=main init -q .
+          git -c "http.extraheader=$auth" fetch -q --depth 1 --no-tags "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$GITHUB_SHA"
+          git checkout -q -f FETCH_HEAD
+      - &wait
+        name: Wait for the restores
+        wait-all:
+      - name: Toolchain
+        uses: ./.github/actions/tools
+        with:
+          tools-key: ${{ steps.tools.outputs.cache-matched-key }}
+          solc-key: ${{ steps.solc.outputs.cache-matched-key }}
+
+      # The size gate is deterministic: once it passed for some inputs, it passes again. Its key hashes every
+      # file the solc build reads, so the gate is skipped when the restored cache was saved for these inputs.
+      - name: Size gate inputs
+        id: sizes
+        env:
+          RESTORED: ${{ steps.sizes-cache.outputs.cache-matched-key }}
+        run: |
+          inputs=$({ find contracts lib -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum
+                     sha256sum foundry.toml soldeer.lock install-deps.sh; } | sha256sum)
+          forge_version=$(forge --version | sed -n 's/^forge Version: //p')
+          key="sizes-v1-$RUNNER_OS-solc-$SOLC-forge-$forge_version-${inputs:0:24}"
+          echo "key=$key" >> "$GITHUB_OUTPUT"
+          if [ "$RESTORED" = "$key" ]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "The size gate already passed for these exact inputs: skipped"
+          fi
+      - name: Check the contract sizes (solc)
+        id: sizes-run
+        if: steps.sizes.outputs.skip != 'true'
+        background: true
+        run: |
+          forge build --use "$SOLC" --sizes --out out-solc --cache-path cache-solc \
+            --skip "test/**" --skip "tests/**" --skip "script/**" --skip "scripts/**"
+      # Contracts, tests and scripts: catches compile errors in files no test job compiles.
+      - name: Compile everything (Solar)
+        id: solar
+        run: |
+          forge build --use "$SOLAR" 2>&1 | tee "$RUNNER_TEMP/build.log"
+          if grep -q '^Compiling' "$RUNNER_TEMP/build.log"; then echo "compiled=true" >> "$GITHUB_OUTPUT"; fi
+          python3 -I ../.github/scripts/prune-forge-out.py out cache/solidity-files-cache.json
+      - name: Wait for the size gate
+        wait-all:
+
+      - name: Save size gate build
+        if: steps.sizes.outputs.skip != 'true'
+        background: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            contracts/out-solc
+            contracts/cache-solc
+          key: ${{ steps.sizes.outputs.key }}
+      - name: Save Solar build
+        if: steps.solar.outputs.compiled == 'true'
+        background: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            contracts/out
+            contracts/cache
+          key: forge-all-v1-${{ runner.os }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+  # ╔══════════════════════════════════════════════════════════════════════════════╗
+  # ║                                 UNIT TESTS                                   ║
+  # ╚══════════════════════════════════════════════════════════════════════════════╝
+  unit-tests:
+    name: Unit Tests
+    runs-on: ubuntu-latest
+    steps:
+      - *restore-tools
+      - name: Restore unit test build
+        id: build-cache
+        background: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            contracts/out
+            contracts/cache
+          key: forge-unit-v1-${{ runner.os }}-
+          restore-keys: forge-unit-v1-${{ runner.os }}-
+      - *checkout
+      - *wait
+      - name: Toolchain
+        uses: ./.github/actions/tools
+        with:
+          tools-key: ${{ steps.tools.outputs.cache-matched-key }}
+
+      # No separate `forge build` first: forge test compiles a different file set, so a build cache must be
+      # produced by forge test itself.
+      - name: Run unit tests
+        id: test
+        run: |
+          forge test --use "$SOLAR" --summary -vvv --mp 'tests/unit/**' 2>&1 | tee "$RUNNER_TEMP/test.log"
+          if grep -q '^Compiling' "$RUNNER_TEMP/test.log"; then echo "compiled=true" >> "$GITHUB_OUTPUT"; fi
+      - name: Prune stale artifacts
+        run: python3 -I ../.github/scripts/prune-forge-out.py out cache/solidity-files-cache.json
+      - name: Save unit test build
+        if: steps.test.outputs.compiled == 'true'
+        background: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            contracts/out
+            contracts/cache
+          key: forge-unit-v1-${{ runner.os }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+      # The unit tests have just built contracts/ into out/, with a storageLayout for every pinned contract.
+      # The test only needs Node itself, which the runner image ships: no pnpm install.
+      - name: Pinned storage layouts
+        run: node --test scripts/test/layout-pinned.test.js
