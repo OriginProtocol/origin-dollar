@@ -11,7 +11,7 @@ permissions:
 
 env:
   # 'false' freezes the build caches, so that reruns of one commit all measure the same scenario.
-  EXP_SAVE: "true"
+  EXP_SAVE: "false"
 
 defaults:
   run:
