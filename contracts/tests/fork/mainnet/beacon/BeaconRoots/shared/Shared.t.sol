@@ -7,15 +7,10 @@ import {BaseFork} from "tests/fork/BaseFork.t.sol";
 // --- Test utilities
 import {Mainnet} from "tests/utils/Addresses.sol";
 
-// --- External libraries
-import {stdJson} from "forge-std/StdJson.sol";
-
 // --- Project imports
 import {MockBeaconRoots} from "contracts/mocks/beacon/MockBeaconRoots.sol";
 
 abstract contract Fork_BeaconRoots_Shared_Test is BaseFork {
-    using stdJson for string;
-
     MockBeaconRoots internal beaconRoots;
 
     function setUp() public virtual override {
@@ -35,27 +30,17 @@ abstract contract Fork_BeaconRoots_Shared_Test is BaseFork {
         vm.label(address(beaconRoots), "BeaconRoots");
     }
 
+    /// @dev Fork the block to read its timestamp, then switch back to the suite's fork.
     function _blockTimestamp(uint256 blockNumber) internal returns (uint64) {
-        string[] memory cmd = new string[](3);
-        cmd[0] = "/bin/bash";
-        cmd[1] = "-c";
-        cmd[2] = string.concat("cast block ", vm.toString(blockNumber), ' --json --rpc-url "$MAINNET_PROVIDER_URL"');
-
-        string memory response = string(vm.ffi(cmd));
-        string memory timestampPath = response.keyExists(".data.timestamp") ? ".data.timestamp" : ".timestamp";
-        string memory timestampHex = response.readString(timestampPath);
-        return uint64(vm.parseUint(timestampHex));
+        uint256 activeFork = vm.activeFork();
+        vm.createSelectFork("mainnet", blockNumber);
+        uint64 timestamp = uint64(vm.getBlockTimestamp());
+        vm.selectFork(activeFork);
+        return timestamp;
     }
 
     function _latestMainnetBlockNumber() internal returns (uint256) {
-        string[] memory cmd = new string[](3);
-        cmd[0] = "/bin/bash";
-        cmd[1] = "-c";
-        cmd[2] = 'cast block latest --json --rpc-url "$MAINNET_PROVIDER_URL"';
-
-        string memory response = string(vm.ffi(cmd));
-        string memory blockNumberPath = response.keyExists(".data.number") ? ".data.number" : ".number";
-        string memory blockNumberHex = response.readString(blockNumberPath);
-        return vm.parseUint(blockNumberHex);
+        // `eth_blockNumber` returns a hex quantity, which `vm.rpc` hands back as raw bytes.
+        return vm.parseUint(vm.toString(vm.rpc("mainnet", "eth_blockNumber", "[]")));
     }
 }
