@@ -85,6 +85,11 @@ abstract contract Smoke_CrossChainRemoteStrategyHyperEVM_Shared_Test is BaseSmok
         );
         vm.etch(CrossChain.CCTPMessageTransmitterV2, temp.code);
 
+        // vm.etch only copies code, not storage. The mock reads slot 3 as `messages.length`, but on
+        // the live transmitter that slot holds an address (>= 2^64), so `messages.push` panics with
+        // 0x41 under codegens that bound-check the length (Solar, solc via-IR). Start empty.
+        vm.store(CrossChain.CCTPMessageTransmitterV2, bytes32(uint256(3)), bytes32(0));
+
         ICCTPMessageTransmitterMock2 mock = ICCTPMessageTransmitterMock2(CrossChain.CCTPMessageTransmitterV2);
         mock.setCCTPTokenMessenger(CrossChain.CCTPTokenMessengerV2);
 
