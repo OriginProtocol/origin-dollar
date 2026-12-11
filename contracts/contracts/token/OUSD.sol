@@ -96,7 +96,8 @@ contract OUSD is Governable {
     mapping(address => address) public yieldFrom;
 
     uint256 private constant RESOLUTION_INCREASE = 1e9;
-    uint256[34] private __gap; // including below gap totals up to 200
+    uint256 private _expProbe;
+    uint256[33] private __gap; // including below gap totals up to 200
 
     /// @dev Verifies that the caller is the Governor or Strategist.
     modifier onlyGovernorOrStrategist() {
