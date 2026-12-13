@@ -283,7 +283,7 @@ contract Unit_Concrete_CompoundingStakingStrategy_ValidatorStaking_Test is Unit_
             abi.encodePacked(_withdrawalCredentialsBytes32()),
             amountGwei,
             validatorData.signature,
-            _calcSlot(block.timestamp)
+            _calcSlot(vm.getBlockTimestamp())
         );
         ValidatorStakeData memory stakeData = _validatorStakeData(validatorIndex, amountWei);
 

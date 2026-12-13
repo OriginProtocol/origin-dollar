@@ -68,7 +68,7 @@ abstract contract Smoke_OETHBase_Shared_Test is BaseSmoke {
     /// @dev Deal WETH to vault as yield, warp 1 second, then call vault.rebase()
     function _rebase(uint256 yieldWETH) internal {
         deal(address(weth), address(oethBaseVault), weth.balanceOf(address(oethBaseVault)) + yieldWETH);
-        vm.warp(block.timestamp + 1);
+        vm.warp(vm.getBlockTimestamp() + 1);
         vm.prank(governor);
         oethBaseVault.rebase();
     }

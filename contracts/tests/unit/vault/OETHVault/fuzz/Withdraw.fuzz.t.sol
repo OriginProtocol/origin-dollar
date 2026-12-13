@@ -58,7 +58,7 @@ contract Unit_Fuzz_OETHVault_Withdraw_Test is Unit_OETHVault_Shared_Test {
         vm.prank(alice);
         (uint256 requestId,) = oethVault.requestWithdrawal(amount);
 
-        vm.warp(block.timestamp + DELAY_PERIOD);
+        vm.warp(vm.getBlockTimestamp() + DELAY_PERIOD);
 
         uint256 wethBefore = weth.balanceOf(alice);
         vm.prank(alice);
@@ -77,7 +77,7 @@ contract Unit_Fuzz_OETHVault_Withdraw_Test is Unit_OETHVault_Shared_Test {
         vm.prank(alice);
         (uint256 requestId,) = oethVault.requestWithdrawal(amount);
 
-        vm.warp(block.timestamp + DELAY_PERIOD);
+        vm.warp(vm.getBlockTimestamp() + DELAY_PERIOD);
 
         uint128 claimedBefore = oethVault.withdrawalQueueMetadata().claimed;
 
@@ -103,7 +103,7 @@ contract Unit_Fuzz_OETHVault_Withdraw_Test is Unit_OETHVault_Shared_Test {
         vm.prank(bobby);
         (uint256 id2,) = oethVault.requestWithdrawal(a2);
 
-        vm.warp(block.timestamp + DELAY_PERIOD);
+        vm.warp(vm.getBlockTimestamp() + DELAY_PERIOD);
 
         uint256 aliceWethBefore = weth.balanceOf(alice);
         vm.prank(alice);
