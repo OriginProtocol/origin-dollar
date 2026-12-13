@@ -1,0 +1,49 @@
+name: "Save the RPC cache"
+description: >-
+  Saves forge's RPC cache file of the block pinned by rpc-cache-restore, under rpc-<chain>-<block>-<bytes>,
+  when the tests fetched state that was not in it (the file grew by more than 10%).
+  Call it with `if: !cancelled()`: the cache must be saved whatever the test result, a red suite needs it too.
+  In `refresh` mode the new block becomes the pin of every pull request, so a cache less than half the size of
+  the current pin is refused: it means the RPC failed during the run.
+
+inputs:
+  chain:
+    description: "mainnet, base or hyperevm"
+    required: true
+  mode:
+    description: "pinned, fresh or refresh"
+    required: false
+    default: pinned
+
+runs:
+  using: "composite"
+  steps:
+    - name: Check the RPC cache
+      id: check
+      shell: bash
+      env:
+        CHAIN: ${{ inputs.chain }}
+        MODE: ${{ inputs.mode }}
+      run: |
+        block_var=FORK_BLOCK_NUMBER_${CHAIN^^}
+        before=${RPC_CACHE_RESTORED_BYTES:-0}
+        after=$([ -f "${RPC_CACHE_FILE:-}" ] && stat -c %s "$RPC_CACHE_FILE" || echo 0)
+        if [ "$MODE" = refresh ] && [ "$after" -lt $((${RPC_CACHE_PINNED_BYTES:-0} / 2)) ]; then
+          echo "::error::$CHAIN: the new RPC cache ($after bytes) is less than half of the current pin ($RPC_CACHE_PINNED_BYTES bytes). Not saved: pull requests stay on the current pin."
+          exit 1
+        fi
+        # Above 10%: re-compression alone moves the file by about 1%.
+        if [ "$after" -gt $((before + before / 10)) ]; then
+          echo "RPC cache grew from $before to $after bytes: saving it"
+          # The path is part of the cache version: it must be the very string rpc-cache-restore used.
+          { echo "key=rpc-$CHAIN-${!block_var}-$after"; echo "path=$RPC_CACHE_PATH"; } >> "$GITHUB_OUTPUT"
+        else
+          echo "RPC cache went from $before to $after bytes: nothing to save"
+        fi
+
+    - name: Save the RPC cache
+      if: steps.check.outputs.key != ''
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.check.outputs.path }}
+        key: ${{ steps.check.outputs.key }}
