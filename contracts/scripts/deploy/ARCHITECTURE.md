@@ -626,16 +626,33 @@ Copy `dev.env` to `.env` and fill in the required values.
 
 ### Composite Setup Action
 
-`.github/actions/foundry-setup/action.yml` provides a reusable environment setup:
-1. Install Foundry.
-2. Cache and install Soldeer dependencies.
-3. Set up pnpm and Node.js, then install the contract workspace dependencies.
-4. Cache Forge build artifacts and build the contracts.
+`.github/actions/setup/action.yml` restores forge, Solar, solc and the Solidity dependencies from one cache
+(it installs and saves them on a cache miss), and exports `SOLAR` and `SOLC`, read from the `Makefile`, for the
+`--use` flag of forge. The Node jobs restore `node_modules` from a cache of their own.
 
 ### CI Jobs (`.github/workflows/foundry.yml`)
 
-| Job | Trigger | Uses Deployment Framework? |
-|-----|---------|--------------------------|
+Every pull request and every push to master. Tests are compiled with Solar.
+
+| Job | Uses Deployment Framework? |
+|-----|--------------------------|
+| **Formatting & Lint** (prettier, eslint, solhint) | No |
+| **Script Tests (JS)** | No |
+| **Build** (forge fmt, forge lint, full Solar build, contract sizes on solc) | No |
+| **Unit Tests** | No |
+| **Fork Tests (Mainnet/Base/HyperEVM)** | No (mostly deploy from scratch) |
+| **Smoke Tests (Mainnet/Base/HyperEVM)** | Yes (bootstraps DeployManager) |
+
+Fork and smoke tests run on a pinned block: the newest block that has an RPC cache
+(`.github/actions/rpc-cache-restore`), so forge reads the chain state from disk instead of the RPC.
+
+### Nightly (`.github/workflows/nightly.yml`)
+
+Once a day on master: for each chain, the fork and smoke suites run on a fresh finalized block, and the RPC cache
+of that block is saved. It becomes the pinned block of every later run of `foundry.yml`. The same suites and the
+unit tests then run again compiled with solc.
+
+-----|---------|--------------------------|
 | **fmt** | PRs, pushes (not schedule) | No |
 | **build** | PRs, pushes (not schedule) | No |
 | **unit-tests** | PRs, pushes (not schedule) | No |

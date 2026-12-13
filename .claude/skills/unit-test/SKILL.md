@@ -104,7 +104,8 @@ function setUp() public virtual override {
 - Configuration block uses `vm.startPrank(governor)` / `vm.stopPrank()`.
 - Funding uses the shared `_mintOToken` helper (see below).
 - `label()` at the bottom labels every deployed address for trace readability.
-- **Gotcha:** Because `vm.deployCode` loads from compiled artifacts and the contract source is not in the test's dependency tree, `forge test` alone will **not** recompile modified contracts. Always run `forge build contracts/` before `forge test` after modifying contract source.
+- **Gotcha:** `vm.deployCode` loads from compiled artifacts. `forge test` compiles `contracts/` itself and recompiles a modified contract, so no separate `forge build contracts/` is needed.
+- **Gotcha:** Tests compile with Solar, which reuses an earlier `block.timestamp` / `block.number` read after `vm.warp` / `vm.roll` / `skip` in the same function. Read the clock with `vm.getBlockTimestamp()` / `vm.getBlockNumber()`; `make lint-forge` catches the rest.
 
 ## 3b. Mock Contracts
 
