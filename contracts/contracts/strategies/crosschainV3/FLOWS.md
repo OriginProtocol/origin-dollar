@@ -656,7 +656,7 @@ Governor-settable configuration on each adapter. All setters are
 | Base SuperbridgeAdapter (Master inbound)      | match Remote outbound              | mirror; `0` works                                             |
 | Ethereum CCIPAdapter (Remote inbound)         | `0` (left unset)                   | never enforced: Remote never sends through its inbound adapter |
 
-The Base cap is set by `scripts/deploy/base/009_OETHbV3AdapterLimits`. The
+The Base cap is set by `scripts/deploy/base/010_OETHbV3AdapterLimits`. The
 cap is only checked in the sending adapter's `sendMessageAndTokens`, so
 mirroring it on the Ethereum CCIPAdapter would change nothing and is skipped
 (no Ethereum proposal). The ~1000/hour figure in

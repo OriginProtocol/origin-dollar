@@ -127,6 +127,12 @@
             "proposalId": 1,
             "tsDeployment": 1793950489,
             "tsGovernance": 0
+        },
+        {
+            "name": "010_OETHbV3AdapterLimits",
+            "proposalId": 0,
+            "tsDeployment": 1796797439,
+            "tsGovernance": 0
         }
     ]
 }
