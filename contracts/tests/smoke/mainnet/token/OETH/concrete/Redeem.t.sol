@@ -17,7 +17,7 @@ contract Smoke_Concrete_OETH_Redeem_Test is Smoke_OETH_Shared_Test {
         assertEq(oeth.balanceOf(alice), 0);
 
         // Ensure vault has enough WETH to cover the claim
-        _ensureVaultLiquidity(1e18);
+        _fundWithdrawalQueue();
 
         // Warp past the claim delay
         vm.warp(block.timestamp + oethVault.withdrawalClaimDelay());
