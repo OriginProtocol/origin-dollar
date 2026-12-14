@@ -65,4 +65,24 @@ abstract contract Fork_Base_BaseFeeBridgeModule_Shared_Test is BaseFork {
         oethb.transfer(safe, oethb.balanceOf(alice));
         vm.stopPrank();
     }
+
+    /// @dev Cover the vault's queue shortfall (queued - claimable) with a real mint. The mint raises
+    ///      the OETHb supply and the vault's backing together, so the claim still passes the
+    ///      vault's backing check; dealing WETH straight to the vault would create value from
+    ///      nothing. No-op when the queue is already funded.
+    function _fundWithdrawalQueue() internal {
+        uint256 queued = vault.withdrawalQueueMetadata().queued;
+        uint256 claimable = vault.withdrawalQueueMetadata().claimable;
+        if (queued == claimable) return;
+
+        address funder = makeAddr("QueueFunder");
+        uint256 amount = queued - claimable;
+        deal(Base.WETH, funder, amount);
+        vm.startPrank(funder);
+        weth.approve(Base.OETHBaseVaultProxy, amount);
+        // The vault adds newly minted WETH to the withdrawal queue before anything else.
+        vault.mint(amount);
+        vm.stopPrank();
+        assertEq(vault.withdrawalQueueMetadata().claimable, queued, "queue not funded");
+    }
 }
