@@ -70,6 +70,19 @@ abstract contract Smoke_AerodromeAMOStrategy_Shared_Test is BaseSmoke {
         vm.skip(aerodromeAMOStrategy.underlyingAssets() == 0);
     }
 
+    /// @dev Skip tests that add liquidity to the position. Restaking the LP NFT calls `clGauge.deposit`,
+    ///      which reverts with "GK" while the Voter has the gauge killed (mass kill of Oct 21 2026, Base
+    ///      block 52918274). Reads the gauge from the strategy, so the tests run again once the gauge is
+    ///      revived or the strategy points at a live gauge.
+    modifier whenGaugeAlive() {
+        address gauge = address(aerodromeAMOStrategy.clGauge());
+        vm.skip(
+            !IAerodromeVoter(BaseAddresses.aeroVoterAddress).isAlive(gauge),
+            "Aerodrome Voter killed the AMO strategy's gauge: restaking the LP reverts with GK"
+        );
+        _;
+    }
+
     /// @dev Deal WETH to strategy and call deposit as vault
     function _depositToStrategy(uint256 amount) internal {
         deal(address(weth), address(aerodromeAMOStrategy), amount);
@@ -163,4 +176,8 @@ abstract contract Smoke_AerodromeAMOStrategy_Shared_Test is BaseSmoke {
         vm.prank(strategist);
         aerodromeAMOStrategy.rebalance(data.amount, swapWeth, minAmount);
     }
+}
+
+interface IAerodromeVoter {
+    function isAlive(address gauge) external view returns (bool);
 }
