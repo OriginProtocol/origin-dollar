@@ -195,13 +195,16 @@ coverage-html: coverage
 # ║                                   GAS                                        ║
 # ╚══════════════════════════════════════════════════════════════════════════════╝
 
-# Gas numbers must describe the bytecode that gets deployed, so these run on solc, not Solar.
+# Gas numbers must describe the bytecode that gets deployed, so these run on solc, not Solar. They build
+# everything first: the smoke tests load the deploy scripts from out/, and `forge test` does not compile them.
 gas:
 	$(call fresh-out,$(SOLC))
+	forge build --use $(SOLC)
 	forge test --use $(SOLC) --gas-report
 
 snapshot:
 	$(call fresh-out,$(SOLC))
+	forge build --use $(SOLC)
 	forge snapshot --use $(SOLC)
 
 # ╔══════════════════════════════════════════════════════════════════════════════╗
