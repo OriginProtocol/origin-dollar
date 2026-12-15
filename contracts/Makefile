@@ -36,8 +36,9 @@ CLEAR_BROADCAST := rm -rf broadcast/DeployManager.s.sol
 # ║                                 COMPILERS                                    ║
 # ╚══════════════════════════════════════════════════════════════════════════════╝
 
-# Build, test, coverage and gas run on Solar (a full build takes a few seconds). Anything that deploys or
-# simulates a deployment runs on solc: that is the bytecode that goes on-chain and gets verified.
+# Build, test and coverage run on Solar (a full build takes a few seconds). Anything that deploys or
+# simulates a deployment runs on solc: that is the bytecode that goes on-chain and gets verified. Gas reports
+# and snapshots run on solc too, so that their numbers describe that bytecode.
 SOLAR           := solar:0.3.1
 SOLC            := 0.8.28
 
@@ -194,13 +195,14 @@ coverage-html: coverage
 # ║                                   GAS                                        ║
 # ╚══════════════════════════════════════════════════════════════════════════════╝
 
+# Gas numbers must describe the bytecode that gets deployed, so these run on solc, not Solar.
 gas:
-	$(call fresh-out,$(SOLAR))
-	forge test --use $(SOLAR) --gas-report
+	$(call fresh-out,$(SOLC))
+	forge test --use $(SOLC) --gas-report
 
 snapshot:
-	$(call fresh-out,$(SOLAR))
-	forge snapshot --use $(SOLAR)
+	$(call fresh-out,$(SOLC))
+	forge snapshot --use $(SOLC)
 
 # ╔══════════════════════════════════════════════════════════════════════════════╗
 # ║                                  DEPLOY                                      ║
