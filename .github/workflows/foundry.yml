@@ -67,14 +67,35 @@ jobs:
           git -c init.defaultBranch=main init -q .
           git -c "http.extraheader=$auth" fetch -q --depth 1 --no-tags "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$GITHUB_SHA"
           git checkout -q -f FETCH_HEAD
+      - &node-lookup
+        name: Node 22 from the tool cache
+        id: node-lookup
+        run: |
+          # Node 22 from the runner's tool cache (the default node of ubuntu-latest is newer than `engines` allows).
+          bin=$(ls -d "$RUNNER_TOOL_CACHE"/node/22.*/x64/bin 2>/dev/null | sort -V | tail -1) || true
+          if [ -n "$bin" ] && [ -x "$bin/node" ]; then
+            echo "$bin" >> "$GITHUB_PATH"
+            echo "found=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "found=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::The runner's tool cache has no Node 22: installing it with actions/setup-node. Decide how this workflow should get Node 22."
+          fi
+      - &node-fallback
+        name: Node 22 with setup-node (not in the tool cache)
+        if: steps.node-lookup.outputs.found != 'true'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+          package-manager-cache: false
       - &node
         name: Node 22 and cache key
         id: node
         run: |
-          # Node 22 from the runner's tool cache (the default node of ubuntu-latest is newer than `engines` allows).
-          bin=$(ls -d "$RUNNER_TOOL_CACHE"/node/22.*/x64/bin | sort -V | tail -1) || true
-          [ -x "$bin/node" ] || { echo "::error::No Node 22 in the runner's tool cache"; exit 1; }
-          echo "$bin" >> "$GITHUB_PATH"
+          # Whichever Node 22 is first on PATH (tool cache or setup-node) must really be Node 22.
+          case "$(node -p process.versions.node)" in
+            22.*) ;;
+            *) echo "::error::Expected Node 22 on PATH, got $(node -v)"; exit 1 ;;
+          esac
           foundry=$(sed -nE 's/^FOUNDRY[[:space:]]*:=[[:space:]]*([^[:space:]#]+).*/\1/p' Makefile)
           [ -n "$foundry" ] || { echo "::error::FOUNDRY must be set in contracts/Makefile"; exit 1; }
           echo "foundry=$foundry" >> "$GITHUB_OUTPUT"
@@ -82,7 +103,7 @@ jobs:
           # decide what pnpm installs comes last, at a fixed length: actions/cache also matches a key as a prefix,
           # so no key may be the prefix of another.
           files=$(git hash-object package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc | sha256sum | cut -c1-16)
-          echo "key=node-v1-$RUNNER_OS-$RUNNER_ARCH-abi$("$bin/node" -p process.versions.modules)-anvil-$foundry-$files" >> "$GITHUB_OUTPUT"
+          echo "key=node-v1-$RUNNER_OS-$RUNNER_ARCH-abi$(node -p process.versions.modules)-anvil-$foundry-$files" >> "$GITHUB_OUTPUT"
       - &node-restore
         name: Restore node_modules and anvil
         id: node-cache
@@ -139,6 +160,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - *checkout
+      - *node-lookup
+      - *node-fallback
       - *node
       - *node-restore
       - *node-install
