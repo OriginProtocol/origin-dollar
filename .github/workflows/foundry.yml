@@ -24,7 +24,7 @@ permissions:
 # A new push to a pull request cancels the run of the previous one. Other runs (pushes to master, manual) each
 # get their own group, so none of them is cancelled or left pending.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 defaults:
