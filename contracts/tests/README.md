@@ -139,9 +139,11 @@ forge build scripts/deploy/
 forge test --mp 'tests/smoke/mainnet/**'
 ```
 
+These bare commands use solc (`solc_version` in `foundry.toml`), while `make build*`, `make test*` and CI use Solar. Add `--use solar:<version>` (pinned as `SOLAR` in the `Makefile`) to get Solar. A test can therefore pass with a bare command and fail in CI. The usual cause is a clock read after a warp, see below: `make lint-forge` reports it.
+
 ### Gotcha: Read the Clock Through Cheatcodes
 
-Tests are compiled with Solar (see the `Makefile`). Within one function, Solar reuses the result of an earlier `block.timestamp` or `block.number` read, so a read that follows `vm.warp`, `vm.roll` or `skip` can return the value from before the jump:
+The `make` targets and CI compile tests with Solar. Within one function, Solar reuses the result of an earlier `block.timestamp` or `block.number` read, so a read that follows `vm.warp`, `vm.roll` or `skip` can return the value from before the jump:
 
 ```solidity
 vm.warp(block.timestamp + 1 days);
