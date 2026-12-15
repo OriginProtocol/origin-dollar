@@ -137,12 +137,42 @@ contract DeployManager is Base {
             // Then call _runDeployFile to execute the deployment logic
             string memory contractName =
                 string(abi.encodePacked(projectRoot, "/out/", onlyName, ".s.sol/$", onlyName, ".json"));
+            _requireSolcArtifact(contractName);
             _runDeployFile(address(vm.deployCode(contractName)));
         }
         vm.resumeTracing();
 
         // Save all deployment data from Resolver back to JSON file
         _postDeployment();
+    }
+
+    /// @notice Reverts if a numbered deploy script was not built by solc, when running as a `forge script`.
+    /// @dev The numbered scripts, and the contracts they create, are read from `out/`, which Solar (build and
+    ///      test) and solc (deployments) both write to. Forge only recompiles this manager with solc, so a
+    ///      `forge script` run after a Solar build would deploy Solar bytecode. Tests (FORK_TEST) run on
+    ///      Solar on purpose and are not checked. A Solar artifact has `.solar.` in its compiler version.
+    /// @param artifactPath Absolute path of the script artifact in `out/`.
+    function _requireSolcArtifact(string memory artifactPath) internal view {
+        if (state != State.FORK_DEPLOYING && state != State.REAL_DEPLOYING) return;
+
+        string memory json = vm.readFile(artifactPath);
+        require(
+            vm.keyExistsJson(json, ".metadata.compiler.version"),
+            string.concat(
+                artifactPath,
+                " has no compiler version. Run make deploy-* or make simulate, which rebuild out/ with solc."
+            )
+        );
+        string memory version = vm.parseJsonString(json, ".metadata.compiler.version");
+        require(
+            vm.indexOf(version, ".solar.") == type(uint256).max,
+            string.concat(
+                artifactPath,
+                " was built by Solar (",
+                version,
+                "), not solc. Run make deploy-* or make simulate, which rebuild out/ with solc."
+            )
+        );
     }
 
     /// @notice Executes a single deployment script with proper state checks.

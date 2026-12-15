@@ -241,7 +241,7 @@ Before compiling each script, a lightweight check determines if it can be skippe
 
 #### 4. `_runDeployFile()` — Per-Script State Machine
 
-For scripts that pass the skip check, DeployManager compiles them via `vm.deployCode()` and runs them through a 5-case decision tree:
+For scripts that pass the skip check, DeployManager compiles them via `vm.deployCode()` and runs them through a 5-case decision tree. The numbered scripts are read from `out/`, which Solar (build and test) and solc (deployments) share. When run as a `forge script` (fork simulation or real deployment), DeployManager reverts if a script artifact was built by Solar (`.solar.` in `metadata.compiler.version`), so use `make deploy-*` or `make simulate`, which rebuild `out/` with solc. Tests are not checked.
 
 | Case | Condition | Action |
 |------|-----------|--------|

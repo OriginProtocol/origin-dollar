@@ -68,7 +68,7 @@ Two compilers, pinned at the top of the `Makefile` together with the Foundry rel
 - **Solar** builds and tests (`make build*`, `make test*`, `make coverage`): a full build takes a few seconds.
 - **solc** builds anything that deploys or simulates a deployment (`make deploy-*`, `make simulate`) and the contract size check in CI: that is the bytecode that goes on-chain and gets verified. These targets always wipe `out/` and `cache/` first and refuse to go on if `out/` holds anything not built by solc. `make gas` and `make snapshot` run on solc too, so that their numbers describe that bytecode.
 
-A bare `forge build` / `forge test` uses solc (`solc_version` in `foundry.toml`); pass `--use solar:<version>` for Solar. `out/` is shared: the make targets wipe it when it was built by the other compiler, bare forge commands do not.
+A bare `forge build` / `forge test` uses solc (`solc_version` in `foundry.toml`); pass `--use solar:<version>` for Solar. `out/` is shared: the make targets wipe it when it was built by the other compiler, bare forge commands do not. `DeployManager` refuses a deploy script built by Solar when it runs as a `forge script`.
 
 Solar reuses an earlier `block.timestamp` / `block.number` read after a `vm.warp` / `vm.roll` in the same function. In tests and deploy scripts, read the clock with `vm.getBlockTimestamp()` / `vm.getBlockNumber()`; `make lint-forge` reports the reads that can go stale.
 
