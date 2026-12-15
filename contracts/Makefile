@@ -42,8 +42,15 @@ SOLAR           := solar:0.3.1
 SOLC            := 0.8.28
 
 # Foundry release used by `make install` and by CI. CI reads FOUNDRY, SOLAR and SOLC from this file
-# (.github/actions/setup), so this is the only place to bump them.
+# (.github/actions/setup), so bump them here. SOLC is also pinned as `solc_version` in foundry.toml, which
+# bare forge commands use, including `forge inspect` in the deploy-time storage check: bump both together.
 FOUNDRY         := v1.10.1
+
+# Fail fast if the two solc pins drift apart (the storage check would then build with another compiler).
+FOUNDRY_TOML_SOLC := $(shell sed -nE 's/^solc_version[[:space:]]*=[[:space:]]*"([^"]*)".*/\1/p' $(dir $(lastword $(MAKEFILE_LIST)))foundry.toml)
+ifneq ($(SOLC),$(FOUNDRY_TOML_SOLC))
+$(error SOLC is "$(SOLC)" in Makefile but solc_version is "$(FOUNDRY_TOML_SOLC)" in foundry.toml: set both to the same version)
+endif
 
 # FOUNDRY_SOLC / DAPP_SOLC from the shell or .env override `--use`, so never pass them to forge.
 unexport FOUNDRY_SOLC FOUNDRY_SOLC_VERSION DAPP_SOLC DAPP_SOLC_VERSION
