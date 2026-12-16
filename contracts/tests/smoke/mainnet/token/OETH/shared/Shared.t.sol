@@ -68,7 +68,7 @@ abstract contract Smoke_OETH_Shared_Test is BaseSmoke {
     /// @dev Deal WETH to vault as yield, warp 1 second, then call vault.rebase()
     function _rebase(uint256 yieldWETH) internal {
         deal(address(weth), address(oethVault), weth.balanceOf(address(oethVault)) + yieldWETH);
-        vm.warp(block.timestamp + 1);
+        vm.warp(vm.getBlockTimestamp() + 1);
         vm.prank(governor);
         oethVault.rebase();
     }
@@ -80,19 +80,16 @@ abstract contract Smoke_OETH_Shared_Test is BaseSmoke {
         assertApproxEqRel(calculatedSupply, oeth.totalSupply(), 1e14); // 0.01% tolerance
     }
 
-    /// @dev Ensure the vault has enough WETH liquidity to cover the withdrawal queue plus an extra amount.
-    function _ensureVaultLiquidity(uint256 extraWETH) internal {
+    /// @dev Cover the withdrawal queue shortfall (queued - claimable) with a real mint. The mint raises
+    ///      the OETH supply and the vault's backing together, so claims still pass the vault's
+    ///      backing check; dealing WETH straight to the vault would create value from nothing.
+    ///      No-op when the queue is already funded.
+    function _fundWithdrawalQueue() internal {
         uint256 queued = oethVault.withdrawalQueueMetadata().queued;
         uint256 claimable = oethVault.withdrawalQueueMetadata().claimable;
-        uint256 shortfall = queued > claimable ? queued - claimable : 0;
-        uint256 needed = shortfall + extraWETH;
-        // Use additive deal: existing balance may be fully allocated to prior claimable
-        // requests, so we must add on top rather than replace.
-        deal(address(weth), address(oethVault), weth.balanceOf(address(oethVault)) + needed);
-
-        vm.prank(governor);
-        oethVault.setMaxSupplyDiff(0.1e18);
-
-        oethVault.addWithdrawalQueueLiquidity();
+        if (queued == claimable) return;
+        // The vault adds newly minted WETH to the withdrawal queue before anything else.
+        _mintOETH(makeAddr("QueueFunder"), queued - claimable);
+        assertEq(oethVault.withdrawalQueueMetadata().claimable, queued, "queue not funded");
     }
 }

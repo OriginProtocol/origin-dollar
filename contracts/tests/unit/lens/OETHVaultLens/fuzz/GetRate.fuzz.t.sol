@@ -29,7 +29,7 @@ contract Unit_Fuzz_OETHVaultLens_GetRate_Test is Unit_OETHVaultLens_Shared_Test 
         vm.warp(nowTimestamp);
         mockStrategy.setLastVerifiedBalanceTimestamp(lastVerified);
 
-        if (uint256(lastVerified) + lens.MAX_VERIFIED_BALANCE_AGE() < block.timestamp) {
+        if (uint256(lastVerified) + lens.MAX_VERIFIED_BALANCE_AGE() < vm.getBlockTimestamp()) {
             vm.expectRevert("Stale verified balance");
             lens.getRate();
         } else {

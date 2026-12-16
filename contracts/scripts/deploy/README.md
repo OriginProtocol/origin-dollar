@@ -152,6 +152,7 @@ not make Talos depend on `artifacts/`, which is not shipped in the action image.
 | Problem | Check |
 |---|---|
 | `vm.deployCode()` cannot load a script | File, `$Contract`, and constructor ID match |
+| DeployManager reverts with "was built by Solar, not solc" | Run `make deploy-*` or `make simulate`: they rebuild `out/` with solc |
 | Resolver reports an unknown contract | Name exists in the chain deployment JSON or an earlier script |
 | Fork creation fails | Correct `*_PROVIDER_URL` is non-empty |
 | Deployment asks for a password | Enter the password for the `deployerKey` keystore |

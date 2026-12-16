@@ -42,7 +42,7 @@ contract Smoke_Concrete_OETHVault_WithdrawalQueue_Test is Smoke_OETHVault_Shared
         vm.prank(cathy);
         (uint256 id2,) = oethVault.requestWithdrawal(cathyOeth);
 
-        _ensureVaultLiquidity(3.5 ether);
+        _fundWithdrawalQueue();
         vm.warp(block.timestamp + oethVault.withdrawalClaimDelay());
 
         uint256 wethBefore = weth.balanceOf(alice);

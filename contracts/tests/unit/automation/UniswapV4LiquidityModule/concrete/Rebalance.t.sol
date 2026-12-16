@@ -148,7 +148,7 @@ contract Unit_Concrete_UniswapV4LiquidityModule_Rebalance_Test is Unit_UniswapV4
         vm.expectRevert("Above max per day");
         _rebalance(mintOnly);
 
-        vm.warp(block.timestamp + 1 days);
+        vm.warp(vm.getBlockTimestamp() + 1 days);
         assertEq(_spentToday(address(token0)), 0);
         _rebalance(mintOnly);
         assertEq(_spentToday(address(token0)), MINTED0);
@@ -241,7 +241,7 @@ contract Unit_Concrete_UniswapV4LiquidityModule_Rebalance_Test is Unit_UniswapV4
         return abi.encodeWithSignature(
             "modifyLiquidities(bytes,uint256)",
             abi.encode(abi.encodePacked(action, uint8(0x12), uint8(0x12)), all),
-            block.timestamp
+            vm.getBlockTimestamp()
         );
     }
 }

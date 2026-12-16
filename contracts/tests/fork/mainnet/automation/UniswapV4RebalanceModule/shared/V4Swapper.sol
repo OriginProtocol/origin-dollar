@@ -27,6 +27,18 @@ contract V4Swapper is IUnlockCallback {
         amountOut = abi.decode(result, (uint256));
     }
 
+    /// @notice Exact-in swap that stops at `sqrtPriceLimitX96`, which must lie beyond the current
+    ///         price in the swap direction.
+    /// @return amountOut Amount of the output currency received.
+    function swap(PoolKey memory key, bool zeroForOne, uint256 amountIn, uint160 sqrtPriceLimitX96)
+        external
+        returns (uint256 amountOut)
+    {
+        bytes memory result =
+            poolManager.unlock(abi.encode(true, abi.encode(key, zeroForOne, amountIn, sqrtPriceLimitX96)));
+        amountOut = abi.decode(result, (uint256));
+    }
+
     /// @notice Add (positive) or remove (negative) liquidity as this contract.
     function modifyLiquidity(PoolKey memory key, int24 tickLower, int24 tickUpper, int256 liquidityDelta) external {
         poolManager.unlock(abi.encode(false, abi.encode(key, tickLower, tickUpper, liquidityDelta)));

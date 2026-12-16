@@ -88,7 +88,7 @@ contract Smoke_Concrete_AerodromeAMOStrategy_Withdraw_Test is Smoke_AerodromeAMO
         );
     }
 
-    function test_withdrawAndRedeposit_cycle() public {
+    function test_withdrawAndRedeposit_cycle() public whenGaugeAlive {
         _pushPoolPriceIntoRange();
         _widenAllowedWethShareInterval();
 

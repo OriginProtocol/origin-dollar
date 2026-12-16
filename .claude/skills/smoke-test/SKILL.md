@@ -235,7 +235,7 @@ deal(address(usdc), address(ousdVault), usdc.balanceOf(address(ousdVault)) + yie
 
 ### Vault liquidity management
 
-On mainnet fork, most tokens are deployed in strategies. The withdrawal queue may be underfunded. Use a helper to ensure liquidity before claiming:
+On mainnet fork, most tokens are deployed in strategies. The withdrawal queue may be underfunded. Use a helper to ensure liquidity before claiming. The deal-based version:
 
 ```solidity
 function _ensureVaultLiquidity(uint256 extraUSDC) internal {
@@ -247,6 +247,21 @@ function _ensureVaultLiquidity(uint256 extraUSDC) internal {
         deal(address(usdc), address(ousdVault), needed);
     }
     ousdVault.addWithdrawalQueueLiquidity();
+}
+```
+
+There are two ways to fund the withdrawal queue. Pick by suite:
+
+- **Deal (`_ensureVaultLiquidity`).** Puts the asset in the vault with `deal`. No token supply backs it, so the vault's value rises above the supply. The vault checks backing at claim (`maxSupplyDiff`, revert "Backing supply liquidity error"). The Base OETH suites widen it with `setMaxSupplyDiff(0.1e18)` inside the helper. The OUSD suites do not. Use it for small, known amounts and in suites that already have this helper.
+- **Mint (`_fundWithdrawalQueue()`).** Mints `queued - claimable` through the vault with a real mint. Supply and backing rise together, so the claim passes the backing check and no `setMaxSupplyDiff` call is needed. It does nothing when the queue is already funded. The two mainnet OETH suites (`token/OETH` and `vault/OETHVault`) use it, because `deal` does not work there. Prefer it for a shortfall of unknown size on a live fork.
+
+```solidity
+function _fundWithdrawalQueue() internal {
+    uint256 queued = oethVault.withdrawalQueueMetadata().queued;
+    uint256 claimable = oethVault.withdrawalQueueMetadata().claimable;
+    if (queued == claimable) return;
+    _mintOETH(makeAddr("QueueFunder"), queued - claimable);
+    assertEq(oethVault.withdrawalQueueMetadata().claimable, queued, "queue not funded");
 }
 ```
 
@@ -269,6 +284,16 @@ The vault may trigger a rebase during mint, so `totalSupply` may increase by mor
 ```solidity
 // totalSupply increases by at least the minted amount (may be more due to rebase)
 assertGe(totalSupplyAfter - totalSupplyBefore, 1000e18 - 1e18);
+```
+
+### Reading the clock
+
+- **Gotcha:** Tests compile with Solar, which reuses an earlier `block.timestamp` / `block.number` read after `vm.warp` / `vm.roll` / `skip` in the same function. Read the clock with `vm.getBlockTimestamp()` / `vm.getBlockNumber()`; `make lint-forge` catches the rest. See "Gotcha: Read the Clock Through Cheatcodes" in `contracts/tests/README.md`.
+
+The `_rebase` helper warps, so it follows this rule:
+
+```solidity
+vm.warp(vm.getBlockTimestamp() + 1);
 ```
 
 ### Supply invariant helper
@@ -297,7 +322,8 @@ Helpers go at the **bottom** of the file, in a `/// --- HELPERS` section.
 | `_labelContracts()` | `vm.label` every resolved contract |
 | `_mintOToken(address, uint256)` | Deal underlying + approve + vault.mint() |
 | `_rebase(uint256 yieldAmount)` | Additive deal to vault + warp + rebase |
-| `_ensureVaultLiquidity(uint256)` | Ensure vault has enough to cover withdrawal queue |
+| `_ensureVaultLiquidity(uint256)` | Deal enough to the vault to cover the withdrawal queue (OUSD and Base suites) |
+| `_fundWithdrawalQueue()` | Mint `queued - claimable` through the vault (mainnet OETH suites) |
 | `_assertSupplyInvariant()` | Verify rebasingSupply + nonRebasingSupply ≈ totalSupply |
 
 ### Per-file helpers (in concrete files)
@@ -340,7 +366,8 @@ Coverage is the domain of unit tests (and to a lesser extent, fork tests). Do no
 - [ ] Actors are resolved from live contracts (`ousd.governor()`), not `makeAddr()`
 - [ ] `deal()` is used for token funding, not mock minting
 - [ ] Yield simulation uses additive deal (`currentBalance + yield`), not absolute
-- [ ] Vault liquidity is ensured before withdrawal claims (`_ensureVaultLiquidity`)
+- [ ] Vault liquidity is ensured before withdrawal claims: `_fundWithdrawalQueue()` where the suite has it (mainnet OETH), else `_ensureVaultLiquidity`
+- [ ] Clock is read with `vm.getBlockTimestamp()` / `vm.getBlockNumber()` around `vm.warp` / `vm.roll` / `skip`, not `block.timestamp` / `block.number`
 - [ ] Assertions use tolerant comparisons (`assertApproxEqRel`, `assertApproxEqAbs`) where rounding exists
 - [ ] Supply invariant is checked after state-changing operations
 - [ ] One file per feature area (not per function)

@@ -197,7 +197,7 @@ contract Unit_Concrete_UniswapV4ERC4626RebalanceModule_Rebalance_Test is
         return abi.encodeWithSignature(
             "modifyLiquidities(bytes,uint256)",
             abi.encode(abi.encodePacked(action, uint8(0x12), uint8(0x12)), all),
-            block.timestamp
+            vm.getBlockTimestamp()
         );
     }
 }

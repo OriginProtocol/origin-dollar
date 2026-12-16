@@ -1,0 +1,53 @@
+name: "Pin the fork block and restore its RPC cache"
+description: >-
+  Picks the block that the fork and smoke tests of one chain run on, and restores forge's RPC cache file for
+  that block (~/.foundry/cache/rpc/<chain>/<block>), so the tests read the chain state from disk.
+  The pin follows the caches: in `pinned` mode it is the newest block that has a cache, on the default branch
+  or on the run's own ref. A pull request therefore never fetches the whole state again. Without any cache,
+  and in `fresh` and `refresh` modes, it is a fresh finalized block and the run is cold.
+  Exports FORK_BLOCK_NUMBER_<CHAIN>, which the tests read, and RPC_CACHE_* for rpc-cache-save.
+  Reads the RPC URL from <CHAIN>_PROVIDER_URL. Needs `permissions: actions: read` to list the caches.
+
+inputs:
+  chain:
+    description: "mainnet, base or hyperevm"
+    required: true
+  mode:
+    description: "pinned, fresh or refresh"
+    required: false
+    default: pinned
+
+runs:
+  using: "composite"
+  steps:
+    - name: Pin the fork block
+      id: pin
+      shell: bash
+      env:
+        CHAIN: ${{ inputs.chain }}
+        MODE: ${{ inputs.mode }}
+        GH_TOKEN: ${{ github.token }}
+        DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+      run: bash "$GITHUB_ACTION_PATH/pin.sh"
+
+    - name: Restore the RPC cache
+      id: restore
+      if: steps.pin.outputs.key != ''
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        # The path is part of the cache version: rpc-cache-save must use the very same string.
+        path: ${{ steps.pin.outputs.path }}
+        key: ${{ steps.pin.outputs.key }}
+
+    - name: Measure the RPC cache
+      shell: bash
+      env:
+        KEY: ${{ steps.pin.outputs.key }}
+        HIT: ${{ steps.restore.outputs.cache-hit }}
+      run: |
+        bytes=$([ -f "$RPC_CACHE_FILE" ] && stat -c %s "$RPC_CACHE_FILE" || echo 0)
+        echo "RPC_CACHE_RESTORED_BYTES=$bytes" >> "$GITHUB_ENV"
+        if [ -n "$KEY" ] && [ "$HIT" != true ]; then
+          echo "::warning::Cache $KEY was listed but could not be restored: the run is cold"
+        fi
+        echo "RPC cache: $bytes bytes restored"

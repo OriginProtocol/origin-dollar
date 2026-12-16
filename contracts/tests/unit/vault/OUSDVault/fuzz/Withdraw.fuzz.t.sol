@@ -65,7 +65,7 @@ contract Unit_Fuzz_OUSDVault_Withdraw_Test is Unit_Shared_Test {
         vm.prank(alice);
         (uint256 requestId,) = ousdVault.requestWithdrawal(amount);
 
-        vm.warp(block.timestamp + DELAY_PERIOD);
+        vm.warp(vm.getBlockTimestamp() + DELAY_PERIOD);
 
         uint256 usdcBefore = usdc.balanceOf(alice);
         vm.prank(alice);
@@ -84,7 +84,7 @@ contract Unit_Fuzz_OUSDVault_Withdraw_Test is Unit_Shared_Test {
         vm.prank(alice);
         (uint256 requestId,) = ousdVault.requestWithdrawal(amount);
 
-        vm.warp(block.timestamp + DELAY_PERIOD);
+        vm.warp(vm.getBlockTimestamp() + DELAY_PERIOD);
 
         uint128 claimedBefore = ousdVault.withdrawalQueueMetadata().claimed;
 
@@ -111,7 +111,7 @@ contract Unit_Fuzz_OUSDVault_Withdraw_Test is Unit_Shared_Test {
         vm.prank(bobby);
         (uint256 id2,) = ousdVault.requestWithdrawal(a2);
 
-        vm.warp(block.timestamp + DELAY_PERIOD);
+        vm.warp(vm.getBlockTimestamp() + DELAY_PERIOD);
 
         uint256 aliceUsdcBefore = usdc.balanceOf(alice);
         vm.prank(alice);
@@ -153,7 +153,7 @@ contract Unit_Fuzz_OUSDVault_Withdraw_Test is Unit_Shared_Test {
 
         if (expectedUsdc == 0) return; // Nothing to claim if amount < 1e12
 
-        vm.warp(block.timestamp + DELAY_PERIOD);
+        vm.warp(vm.getBlockTimestamp() + DELAY_PERIOD);
 
         uint256 usdcBefore = usdc.balanceOf(alice);
         vm.prank(alice);

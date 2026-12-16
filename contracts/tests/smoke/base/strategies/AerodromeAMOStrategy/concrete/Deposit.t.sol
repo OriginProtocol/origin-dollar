@@ -26,7 +26,7 @@ contract Smoke_Concrete_AerodromeAMOStrategy_Deposit_Test is Smoke_AerodromeAMOS
         assertApproxEqAbs(balanceAfter - balanceBefore, amount, 0.01 ether, "checkBalance should increase by ~amount");
     }
 
-    function test_deposit_triggersRebalanceWhenInRange() public {
+    function test_deposit_triggersRebalanceWhenInRange() public whenGaugeAlive {
         _pushPoolPriceIntoRange();
         _widenAllowedWethShareInterval();
 
