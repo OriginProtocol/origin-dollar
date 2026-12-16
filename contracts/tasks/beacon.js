@@ -599,6 +599,7 @@ async function verifyBalances({
   test,
   signer,
   slot,
+  getTxOverrides,
 }) {
   const strategy = test
     ? undefined
@@ -811,6 +812,9 @@ async function verifyBalances({
     return { balanceProofs, pendingDepositProofs: pendingDepositProofsData };
   }
 
+  const txOverrides = getTxOverrides ? await getTxOverrides() : {};
+  if (!txOverrides) return;
+
   log(
     `About to verify ${verifiedValidators.length} validator balances for slot ${verificationSlot} to beacon block root ${beaconBlockRoot}`
   );
@@ -819,7 +823,7 @@ async function verifyBalances({
 
   const tx = await strategy
     .connect(signer)
-    .verifyBalances(balanceProofs, pendingDepositProofsData);
+    .verifyBalances(balanceProofs, pendingDepositProofsData, txOverrides);
   await logTxDetails(tx, "verifyBalances");
 }
 

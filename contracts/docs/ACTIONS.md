@@ -23,6 +23,12 @@ Cron times are UTC. Enable state and operational caveats (e.g. "do not enable",
 | `otokenOusdOethRebase` | mainnet | `45 11,23 * * *` | Collect OETH and rebase OUSD on mainnet                                                                                                   |
 | `otokenOethbRebase`    | base    | `25 9,21 * * *`  | Rebase the OETHb vault on Base. Safe only while the OETHb V3 Master strategy is **not** the default strategy (its `depositAll` can revert inside `allocate`) |
 
+`otokenOusdRebase` defaults to a 3 gwei cap and `otokenOethRebase` defaults
+to 10 gwei. Both accept `--max-gas-price` in positive whole gwei and check
+the cap before allocating and again before rebasing. If gas rises above the
+cap after allocation, the run ends with the allocation already complete.
+The cap applies to initial Ethereum transactions and Talos replacements.
+
 ## OToken operations
 
 | Action                              | Network | Cron             | Description                                                                                         |
@@ -37,6 +43,16 @@ Cron times are UTC. Enable state and operational caveats (e.g. "do not enable",
 | `ousdSusdeV4Rebalance`              | mainnet | `22,52 * * * *`  | Keep the OUSD/sUSDe v4 position just above the sUSDe NAV (UniswapV4ERC4626RebalanceModule, below)   |
 | `ousdUsdeV4Rebalance`               | mainnet | `*/2 * * * *`    | Keep the OUSD/USDe v4 position on one tick above the KyberSwap bid (UniswapV4LiquidityModule, below) |
 
+`otokenOusdAutoWithdrawal` defaults to 2 gwei. The Ethereum mainnet run of
+`otokenAddWithdrawalQueueLiquidity` defaults to 10 gwei. Both accept
+`--max-gas-price` in positive whole gwei. OUSD auto withdrawal skips sending
+when the pending shortfall is zero.
+The queue action reads queue balances and vault assets at the same block. If
+a new block arrives before submission, it refreshes the estimate and skips
+when there is nothing to add. It checks the gas-price cap for each Ethereum
+vault transaction. Its Base, Sonic and Plume runs use their normal chain fee
+settings.
+
 ## Native staking (Ethereum validators)
 
 | Action                     | Network | Cron             | Description                                                                                         |
@@ -47,16 +63,28 @@ Cron times are UTC. Enable state and operational caveats (e.g. "do not enable",
 | `autoValidatorDeposits`    | mainnet | `14 1 * * *`     | Deposit WETH to under-funded validators (withdrawing from the strategy first if the Vault needs it) |
 | `autoValidatorWithdrawals` | mainnet | `24 1 * * *`     | Withdraw ETH from validators when the Vault needs WETH for user withdrawals                         |
 
+`snapBalances` defaults to a 10 gwei cap and `verifyBalances` defaults to
+5 gwei. Both accept `--max-gas-price` in positive whole gwei. They skip
+sending when the latest Ethereum base fee plus the suggested tip exceeds
+the limit. The limit caps the transaction's EIP-1559 fee and any Talos
+replacement. A lower runner-wide Ethereum cap still applies.
+
 ## Cross-chain
 
 | Action                            | Network  | Cron                    | Description                                                                                          |
 | --------------------------------- | -------- | ----------------------- | ---------------------------------------------------------------------------------------------------- |
 | `crossChainBalanceUpdateBase`     | base     | `40 7,15,23 * * *`      | Send a cross-chain balance update from Base                                                          |
 | `crossChainBalanceUpdateHyperevm` | hyperevm | `50 7,15,23 * * *`      | Send a cross-chain balance update from HyperEVM                                                      |
-| `relayCCTPMessage`                | base     | `27 2,8,14,20 * * *`    | Fetch CCTP-attested messages via the Circle Gateway API and relay to the integrator (Base → mainnet) |
-| `relayCCTPMessage`                | mainnet  | `43 4,10,16,22 * * *`   | As above (mainnet → Base)                                                                            |
-| `crossChainRelayHyperEVM`         | hyperevm | `17 1,6,11,16,21 * * *` | Relay CCTP bridge transactions between mainnet and HyperEVM (HyperEVM → mainnet)                     |
-| `crossChainRelayHyperEVM`         | mainnet  | `7 3,8,13,18,23 * * *`  | As above (mainnet → HyperEVM)                                                                        |
+| `relayCCTPMessage`                | base     | `27 2,8,14,20 * * *`    | Fetch CCTP-attested messages via the Circle Gateway API and relay to the integrator (mainnet → Base) |
+| `relayCCTPMessage`                | mainnet  | `43 4,10,16,22 * * *`   | As above (Base → mainnet)                                                                            |
+| `crossChainRelayHyperEVM`         | hyperevm | `17 1,6,11,16,21 * * *` | Relay CCTP bridge transactions between mainnet and HyperEVM (mainnet → HyperEVM)                     |
+| `crossChainRelayHyperEVM`         | mainnet  | `7 3,8,13,18,23 * * *`  | As above (HyperEVM → mainnet)                                                                        |
+
+Relays from Base and HyperEVM to Ethereum mainnet default to a 10 gwei cap.
+Both actions accept `--max-gas-price` in positive whole gwei for mainnet
+submissions and replacements. If gas exceeds the cap, the run stops and
+leaves unsent messages unprocessed so they can be retried. Relays to Base
+and HyperEVM use their normal chain fee settings.
 
 ## superOETHb V3 cross-chain (wOETH)
 
@@ -75,7 +103,9 @@ the pair; `processStoredMessage` is the only permissionless step.
 
 - `oethbV3BalanceReport` skips (no tx) while Master has an operation in flight,
   since Master would drop the report, and when both sides are 0. A nonce
-  mismatch with Master idle fails the run. When Remote's pool covers fewer than
+  mismatch with Master idle fails the run. Its initial Ethereum transactions
+  and Talos replacements have a 2 gwei default cap, configurable with
+  `--max-gas-price` in positive whole gwei. When Remote's pool covers fewer than
   10 sends it attaches enough ETH for 40, capped at 0.02 ETH per run. The
   daily 00:15 run lands on Base about 15 minutes later, so the 09:25 and 21:25
   `otokenOethbRebase` runs see a number 9h and 21h old. Remote grows about
@@ -107,6 +137,20 @@ the pair; `processStoredMessage` is the only permissionless step.
 | `cowHarvest`                | mainnet     | `0 */4 * * *`    | As above for the OGN buyback: OETH/WETH/OUSD/USDe/USDC for OGN to OGNRewardsSource (`--harvester ogn`) |
 | `setXOGNRewardRate`         | mainnet     | `20 1 * * 2`     | Set the xOGN reward rate from measured OGN buybacks, via SetXOGNRewardRateModule                 |
 | `bridgeBaseFees`            | base        | `45 10 * * *`    | Redeem the Base fee Safe's OETHb fees for WETH (weekly) and bridge them to the Ethereum FeeSplitter |
+
+`harvest`, `feeSplitterDistribute` and `ognClaimAndForwardRewards` accept
+`--max-gas-price` in positive whole gwei (default `2`). They skip sending
+when the latest Ethereum base fee plus the suggested tip exceeds the limit.
+The limit caps the transaction's EIP-1559 fee and any Talos replacement.
+A lower runner-wide Ethereum cap still applies. OGN rewards checks the limit
+before each module transaction and ends the run if gas exceeds the limit.
+
+`manageBribes` and Ethereum `manageMerklBribes` default to a 2 gwei cap.
+`managePassThrough` defaults to a 10 gwei cap. Each accepts
+`--max-gas-price` in positive whole gwei. Curve bribes and
+pass-through recheck before each transaction and stop the run if gas exceeds
+the cap. The cap applies to initial Ethereum transactions and Talos
+replacements. The Merkl action on Base uses its normal chain fee settings.
 
 ## System
 

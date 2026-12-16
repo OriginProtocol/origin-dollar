@@ -377,6 +377,7 @@ async function manageBribes({
   targetEfficiency,
   skipRewardPerVote,
   chunkSize = 4,
+  getTxOverrides,
 }) {
   const { chainId } = await provider.getNetwork();
   if (chainId !== 1) {
@@ -434,6 +435,9 @@ async function manageBribes({
 
   for (let i = 0; i < chunks.length; i++) {
     const chunk = chunks[i];
+    const txOverrides = getTxOverrides ? await getTxOverrides() : {};
+    if (!txOverrides) return;
+
     log(
       `Submitting chunk ${i + 1}/${
         chunks.length
@@ -442,7 +446,10 @@ async function manageBribes({
 
     let tx;
     if (skipRewardPerVote) {
-      tx = await bribesModuleContract["manageBribes(address[])"](chunk.pools);
+      tx = await bribesModuleContract["manageBribes(address[])"](
+        chunk.pools,
+        txOverrides
+      );
     } else {
       tx = await bribesModuleContract[
         "manageBribes(address[],uint256[],uint8[],uint256[])"
@@ -450,7 +457,8 @@ async function manageBribes({
         chunk.pools,
         chunk.totalRewardAmounts,
         chunk.extraDuration,
-        chunk.rewardsPerVote
+        chunk.rewardsPerVote,
+        txOverrides
       );
     }
 

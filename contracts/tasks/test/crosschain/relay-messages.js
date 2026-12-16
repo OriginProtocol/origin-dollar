@@ -1,4 +1,5 @@
 const { expect } = require("chai");
+const { parseUnits } = require("ethers/lib/utils");
 
 const { processCctpBridgeTransactions } = require("../../../tasks/crossChain");
 const {
@@ -153,6 +154,48 @@ describe("Unit: processCctpBridgeTransactions (CCTP relay)", () => {
       messageStoreKey(),
       txStoreKey,
     ]);
+  });
+
+  it("retries a message skipped above the gas-price cap without repeating a confirmed relay", async () => {
+    const messages = [
+      cctpMessageFixture({ body: depositBody(7), eventNonce: EVENT_NONCE }),
+      cctpMessageFixture({ body: depositBody(8), eventNonce: "0xevent2" }),
+    ];
+    const fees = {
+      maxFeePerGas: parseUnits("10", "gwei"),
+      maxPriorityFeePerGas: parseUnits("0.1", "gwei"),
+    };
+    const quotes = [fees, undefined];
+    const { signer, store, sourceChainProvider } = await relay({
+      messages,
+      getTxOverrides: async () => quotes.shift(),
+    });
+
+    expect(signer.relayCalls.map((call) => call.message)).to.deep.equal([
+      messages[0].message,
+    ]);
+    expect(signer.relayCalls[0].gasLimit.toNumber()).to.equal(2000000);
+    expect(signer.relayCalls[0].maxFeePerGas.eq(fees.maxFeePerGas)).to.equal(
+      true
+    );
+    expect(store.values.get(messageStoreKey())).to.equal("processed");
+    expect(store.values.has(messageStoreKey("0xevent2"))).to.equal(false);
+    expect(store.values.has(txStoreKey)).to.equal(false);
+
+    await processCctpBridgeTransactions(
+      relayArgs({
+        signer,
+        sourceChainProvider,
+        store,
+        getTxOverrides: async () => fees,
+      })
+    );
+
+    expect(signer.relayCalls.map((call) => call.message)).to.deep.equal(
+      messages.map((message) => message.message)
+    );
+    expect(store.values.get(messageStoreKey("0xevent2"))).to.equal("processed");
+    expect(store.values.get(txStoreKey)).to.equal("processed");
   });
 
   it("short-circuits on the message-level store key without querying the chain", async () => {
