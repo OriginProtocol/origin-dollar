@@ -18,26 +18,25 @@ import {CrossChain} from "tests/utils/Addresses.sol";
 ///      the signature-gathering step. It cannot unpause, because the only selectors compiled into
 ///      its bytecode are `pauseCapital()`, `pauseRebase()` and `pause()`.
 ///
-///      Depends on 014_VaultAdminRole having landed: without the Admin role the Strategist could
-///      still unpause, and handing an automated operator a pause trigger would be handing it an
-///      unpause trigger too.
+///      Does not need 014_VaultAdminRole to have executed first: the Strategist can already pause
+///      the live vaults. Until 014 executes, the 2/8 can still lift a vault pause by signing, but
+///      the module itself never can.
 ///
 ///      REQUIRED POST-DEPLOY STEP — the module does nothing until the Safe calls
 ///      `enableModule(<module>)` and `isModuleEnabled(<module>)` reads true. This is the step that
 ///      was silently skipped for PermissionedRebaseModule, leaving it dead on-chain for months.
 ///
-///      The ARMs are deliberately NOT allow-listed here. They only become pausable by this Safe
-///      once arm-oeth PR #337 ships and each ARM has had `setPauseRoles(2/8, 5/8)` called; the Safe
-///      adds each one afterwards with `allowTarget(<arm>)`. Allow-listing them now would look
-///      configured but revert on use.
+///      The same Safe batch grants OPERATOR_ROLE to the Hypernative wallet and allow-lists the
+///      WETH and USDC ARMs, which already have this Safe as their `guardian`. The batch is in
+///      deployments/mainnet/operations/015_PauseSafeModule.json.
 contract $015_PauseSafeModule is AbstractDeployScript("015_PauseSafeModule") {
     // ==================== Deployment Logic ==================== //
 
     function _execute() internal override {
         address[] memory operators = new address[](1);
-        // The Hypernative keeper address is not known yet. Ship with the Talos relayer as the
-        // initial operator; the Safe grants OPERATOR_ROLE to the keeper once the vendor supplies
-        // its address. Both are pause-only, so neither can undo what it triggers.
+        // Ship with the Talos relayer, which stays as the backup operator. The Safe grants
+        // OPERATOR_ROLE to the Hypernative wallet in the post-deploy batch. Both are pause-only,
+        // so neither can undo what it triggers.
         operators[0] = CrossChain.talosRelayer;
 
         address[] memory targets = new address[](2);
