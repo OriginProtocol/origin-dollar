@@ -436,4 +436,4 @@ schedule stays disabled until then.
 
 ### Fresh Hoodi governance
 
-`claimHoodiGovernance` is a manual Hoodi-only bootstrap action. It claims governance of the freshly deployed OETH token, vault and vanilla staking strategy after checking that strategist and validator registrator are the executing signer. Hoodi signing requires `HOODI_KMS_RELAYER_ID`; it never falls back to the production KMS key. See `scripts/deploy/hoodi/README.md` for deployment and funding prerequisites. This change adds no automatic schedules.
+`claimHoodiGovernance` is a manual Hoodi-only bootstrap action. It claims governance of the freshly deployed OETH token, vault and vanilla staking strategy after checking that strategist and validator registrator are the executing signer. Hoodi signing requires `HOODI_KMS_RELAYER_ID`; it never falls back to the production KMS key. See `scripts/deploy/hoodi.md` for deployment and funding prerequisites. This change adds no automatic schedules.
