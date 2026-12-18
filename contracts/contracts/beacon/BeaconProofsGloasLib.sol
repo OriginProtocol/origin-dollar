@@ -280,7 +280,8 @@ library BeaconProofsGloasLib {
     /// @notice Verifies a packed balance chunk and returns the selected validator's balance.
     /// @dev The chunk index is validatorIndex / 4; validatorIndex % 4 selects a little-endian
     /// uint64 within the chunk. Proof depth depends on the chunk's progressive index.
-    /// The caller must authenticate the Gloas list root. The validator index must be below the authenticated list length.
+    /// The caller must authenticate the Gloas list root. The validator index must be below
+    /// the authenticated list length.
     /// @param balancesContainerRoot The nonzero Gloas balances progressive-list root.
     /// @param validatorBalanceLeaf The 32-byte chunk containing up to four packed balances.
     /// @param proof Concatenated 32-byte sibling hashes from the chunk to the list root.
