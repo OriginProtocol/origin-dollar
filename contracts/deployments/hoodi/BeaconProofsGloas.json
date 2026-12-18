@@ -1,0 +1,266 @@
+{
+  "address": "0x0adD23eCF2Ef9f4be557C52E75A5beDCdD070d34",
+  "abi": [
+    {
+      "type": "function",
+      "name": "merkleizePendingDeposit",
+      "inputs": [
+        {
+          "name": "pubKeyHash",
+          "type": "bytes32",
+          "internalType": "bytes32"
+        },
+        {
+          "name": "withdrawalCredentials",
+          "type": "bytes",
+          "internalType": "bytes"
+        },
+        {
+          "name": "amountGwei",
+          "type": "uint64",
+          "internalType": "uint64"
+        },
+        {
+          "name": "signature",
+          "type": "bytes",
+          "internalType": "bytes"
+        },
+        {
+          "name": "slot",
+          "type": "uint64",
+          "internalType": "uint64"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "",
+          "type": "bytes32",
+          "internalType": "bytes32"
+        }
+      ],
+      "stateMutability": "pure"
+    },
+    {
+      "type": "function",
+      "name": "merkleizeSignature",
+      "inputs": [
+        {
+          "name": "signature",
+          "type": "bytes",
+          "internalType": "bytes"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "root",
+          "type": "bytes32",
+          "internalType": "bytes32"
+        }
+      ],
+      "stateMutability": "pure"
+    },
+    {
+      "type": "function",
+      "name": "verifyBalancesContainer",
+      "inputs": [
+        {
+          "name": "beaconBlockRoot",
+          "type": "bytes32",
+          "internalType": "bytes32"
+        },
+        {
+          "name": "balancesContainerRoot",
+          "type": "bytes32",
+          "internalType": "bytes32"
+        },
+        {
+          "name": "balancesContainerProof",
+          "type": "bytes",
+          "internalType": "bytes"
+        }
+      ],
+      "outputs": [],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "verifyFirstPendingDeposit",
+      "inputs": [
+        {
+          "name": "beaconBlockRoot",
+          "type": "bytes32",
+          "internalType": "bytes32"
+        },
+        {
+          "name": "slot",
+          "type": "uint64",
+          "internalType": "uint64"
+        },
+        {
+          "name": "firstPendingDepositSlotProof",
+          "type": "bytes",
+          "internalType": "bytes"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "isEmptyDepositQueue",
+          "type": "bool",
+          "internalType": "bool"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "verifyPendingDeposit",
+      "inputs": [
+        {
+          "name": "pendingDepositsContainerRoot",
+          "type": "bytes32",
+          "internalType": "bytes32"
+        },
+        {
+          "name": "pendingDepositRoot",
+          "type": "bytes32",
+          "internalType": "bytes32"
+        },
+        {
+          "name": "proof",
+          "type": "bytes",
+          "internalType": "bytes"
+        },
+        {
+          "name": "pendingDepositIndex",
+          "type": "uint32",
+          "internalType": "uint32"
+        }
+      ],
+      "outputs": [],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "verifyPendingDepositsContainer",
+      "inputs": [
+        {
+          "name": "beaconBlockRoot",
+          "type": "bytes32",
+          "internalType": "bytes32"
+        },
+        {
+          "name": "pendingDepositsContainerRoot",
+          "type": "bytes32",
+          "internalType": "bytes32"
+        },
+        {
+          "name": "proof",
+          "type": "bytes",
+          "internalType": "bytes"
+        }
+      ],
+      "outputs": [],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "verifyValidator",
+      "inputs": [
+        {
+          "name": "beaconBlockRoot",
+          "type": "bytes32",
+          "internalType": "bytes32"
+        },
+        {
+          "name": "pubKeyHash",
+          "type": "bytes32",
+          "internalType": "bytes32"
+        },
+        {
+          "name": "proof",
+          "type": "bytes",
+          "internalType": "bytes"
+        },
+        {
+          "name": "validatorIndex",
+          "type": "uint40",
+          "internalType": "uint40"
+        },
+        {
+          "name": "withdrawalCredentials",
+          "type": "bytes32",
+          "internalType": "bytes32"
+        }
+      ],
+      "outputs": [],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "verifyValidatorBalance",
+      "inputs": [
+        {
+          "name": "balancesContainerRoot",
+          "type": "bytes32",
+          "internalType": "bytes32"
+        },
+        {
+          "name": "validatorBalanceLeaf",
+          "type": "bytes32",
+          "internalType": "bytes32"
+        },
+        {
+          "name": "balanceProof",
+          "type": "bytes",
+          "internalType": "bytes"
+        },
+        {
+          "name": "validatorIndex",
+          "type": "uint40",
+          "internalType": "uint40"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "validatorBalanceGwei",
+          "type": "uint256",
+          "internalType": "uint256"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "verifyValidatorWithdrawable",
+      "inputs": [
+        {
+          "name": "beaconBlockRoot",
+          "type": "bytes32",
+          "internalType": "bytes32"
+        },
+        {
+          "name": "validatorIndex",
+          "type": "uint40",
+          "internalType": "uint40"
+        },
+        {
+          "name": "withdrawableEpoch",
+          "type": "uint64",
+          "internalType": "uint64"
+        },
+        {
+          "name": "withdrawableEpochProof",
+          "type": "bytes",
+          "internalType": "bytes"
+        }
+      ],
+      "outputs": [],
+      "stateMutability": "view"
+    },
+    {
+      "type": "error",
+      "name": "InvalidProofLength",
+      "inputs": []
+    }
+  ]
+}
