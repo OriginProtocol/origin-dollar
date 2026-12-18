@@ -1,5 +1,5 @@
 {
-  "address": "0x0adD23eCF2Ef9f4be557C52E75A5beDCdD070d34",
+  "address": "0x85E71Aaca72487bdf8F52504cb49d3c3356c3140",
   "abi": [
     {
       "type": "function",
@@ -80,6 +80,94 @@
         }
       ],
       "outputs": [],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "verifyDepositSlot",
+      "inputs": [
+        {
+          "name": "beaconBlockRoot",
+          "type": "bytes32",
+          "internalType": "bytes32"
+        },
+        {
+          "name": "depositId",
+          "type": "bytes32",
+          "internalType": "bytes32"
+        },
+        {
+          "name": "executionSlot",
+          "type": "uint64",
+          "internalType": "uint64"
+        },
+        {
+          "name": "proof",
+          "type": "tuple",
+          "internalType": "struct IBeaconProofsDeposits.DepositSlotProof",
+          "components": [
+            {
+              "name": "childHeader",
+              "type": "tuple",
+              "internalType": "struct IBeaconProofsDeposits.BeaconBlockHeader",
+              "components": [
+                {
+                  "name": "slot",
+                  "type": "uint64",
+                  "internalType": "uint64"
+                },
+                {
+                  "name": "proposerIndex",
+                  "type": "uint64",
+                  "internalType": "uint64"
+                },
+                {
+                  "name": "parentRoot",
+                  "type": "bytes32",
+                  "internalType": "bytes32"
+                },
+                {
+                  "name": "stateRoot",
+                  "type": "bytes32",
+                  "internalType": "bytes32"
+                },
+                {
+                  "name": "bodyRoot",
+                  "type": "bytes32",
+                  "internalType": "bytes32"
+                }
+              ]
+            },
+            {
+              "name": "depositDataRoot",
+              "type": "bytes32",
+              "internalType": "bytes32"
+            },
+            {
+              "name": "parentSlotProof",
+              "type": "bytes",
+              "internalType": "bytes"
+            },
+            {
+              "name": "historicalSummaryIndex",
+              "type": "uint32",
+              "internalType": "uint32"
+            },
+            {
+              "name": "childRootProof",
+              "type": "bytes",
+              "internalType": "bytes"
+            }
+          ]
+        }
+      ],
+      "outputs": [
+        {
+          "name": "",
+          "type": "bytes32",
+          "internalType": "bytes32"
+        }
+      ],
       "stateMutability": "view"
     },
     {

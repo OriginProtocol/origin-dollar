@@ -1,5 +1,5 @@
 {
-  "address": "0xe7fD05515A51509Ca373a42E81ae63A40AA4384b",
+  "address": "0x0D352e95983Bfee14dCeee9C99b5704A18A25138",
   "abi": [
     {
       "type": "constructor",
@@ -18,6 +18,11 @@
           "name": "glamsterdamActivationTimestamp",
           "type": "uint256",
           "internalType": "uint256"
+        },
+        {
+          "name": "beaconGenesisTimestamp",
+          "type": "uint64",
+          "internalType": "uint64"
         }
       ],
       "stateMutability": "nonpayable"
@@ -93,7 +98,7 @@
       ],
       "outputs": [
         {
-          "name": "root",
+          "name": "",
           "type": "bytes32",
           "internalType": "bytes32"
         }
@@ -112,7 +117,7 @@
       ],
       "outputs": [
         {
-          "name": "root",
+          "name": "",
           "type": "bytes32",
           "internalType": "bytes32"
         }
@@ -121,200 +126,21 @@
     },
     {
       "type": "function",
-      "name": "verifyBalancesContainer",
+      "name": "verifierForTimestamp",
       "inputs": [
         {
-          "name": "beaconBlockRoot",
-          "type": "bytes32",
-          "internalType": "bytes32"
-        },
-        {
-          "name": "balancesContainerLeaf",
-          "type": "bytes32",
-          "internalType": "bytes32"
-        },
-        {
-          "name": "balancesContainerProof",
-          "type": "bytes",
-          "internalType": "bytes"
-        }
-      ],
-      "outputs": [],
-      "stateMutability": "view"
-    },
-    {
-      "type": "function",
-      "name": "verifyFirstPendingDeposit",
-      "inputs": [
-        {
-          "name": "beaconBlockRoot",
-          "type": "bytes32",
-          "internalType": "bytes32"
-        },
-        {
-          "name": "slot",
+          "name": "timestamp",
           "type": "uint64",
           "internalType": "uint64"
-        },
-        {
-          "name": "firstPendingDepositSlotProof",
-          "type": "bytes",
-          "internalType": "bytes"
         }
       ],
       "outputs": [
         {
-          "name": "isEmptyDepositQueue",
-          "type": "bool",
-          "internalType": "bool"
+          "name": "",
+          "type": "address",
+          "internalType": "contract IBeaconProofs"
         }
       ],
-      "stateMutability": "view"
-    },
-    {
-      "type": "function",
-      "name": "verifyPendingDeposit",
-      "inputs": [
-        {
-          "name": "pendingDepositsContainerRoot",
-          "type": "bytes32",
-          "internalType": "bytes32"
-        },
-        {
-          "name": "pendingDepositRoot",
-          "type": "bytes32",
-          "internalType": "bytes32"
-        },
-        {
-          "name": "proof",
-          "type": "bytes",
-          "internalType": "bytes"
-        },
-        {
-          "name": "pendingDepositIndex",
-          "type": "uint32",
-          "internalType": "uint32"
-        }
-      ],
-      "outputs": [],
-      "stateMutability": "view"
-    },
-    {
-      "type": "function",
-      "name": "verifyPendingDepositsContainer",
-      "inputs": [
-        {
-          "name": "beaconBlockRoot",
-          "type": "bytes32",
-          "internalType": "bytes32"
-        },
-        {
-          "name": "pendingDepositsContainerRoot",
-          "type": "bytes32",
-          "internalType": "bytes32"
-        },
-        {
-          "name": "proof",
-          "type": "bytes",
-          "internalType": "bytes"
-        }
-      ],
-      "outputs": [],
-      "stateMutability": "view"
-    },
-    {
-      "type": "function",
-      "name": "verifyValidator",
-      "inputs": [
-        {
-          "name": "beaconBlockRoot",
-          "type": "bytes32",
-          "internalType": "bytes32"
-        },
-        {
-          "name": "pubKeyHash",
-          "type": "bytes32",
-          "internalType": "bytes32"
-        },
-        {
-          "name": "validatorPubKeyProof",
-          "type": "bytes",
-          "internalType": "bytes"
-        },
-        {
-          "name": "validatorIndex",
-          "type": "uint40",
-          "internalType": "uint40"
-        },
-        {
-          "name": "withdrawalCredentials",
-          "type": "bytes32",
-          "internalType": "bytes32"
-        }
-      ],
-      "outputs": [],
-      "stateMutability": "view"
-    },
-    {
-      "type": "function",
-      "name": "verifyValidatorBalance",
-      "inputs": [
-        {
-          "name": "balancesContainerRoot",
-          "type": "bytes32",
-          "internalType": "bytes32"
-        },
-        {
-          "name": "validatorBalanceLeaf",
-          "type": "bytes32",
-          "internalType": "bytes32"
-        },
-        {
-          "name": "balanceProof",
-          "type": "bytes",
-          "internalType": "bytes"
-        },
-        {
-          "name": "validatorIndex",
-          "type": "uint40",
-          "internalType": "uint40"
-        }
-      ],
-      "outputs": [
-        {
-          "name": "validatorBalance",
-          "type": "uint256",
-          "internalType": "uint256"
-        }
-      ],
-      "stateMutability": "view"
-    },
-    {
-      "type": "function",
-      "name": "verifyValidatorWithdrawable",
-      "inputs": [
-        {
-          "name": "beaconBlockRoot",
-          "type": "bytes32",
-          "internalType": "bytes32"
-        },
-        {
-          "name": "validatorIndex",
-          "type": "uint40",
-          "internalType": "uint40"
-        },
-        {
-          "name": "withdrawableEpoch",
-          "type": "uint64",
-          "internalType": "uint64"
-        },
-        {
-          "name": "withdrawableEpochProof",
-          "type": "bytes",
-          "internalType": "bytes"
-        }
-      ],
-      "outputs": [],
       "stateMutability": "view"
     }
   ]
