@@ -153,24 +153,38 @@ async function generateFirstPendingDepositSlotProof({
     "@chainsafe/persistent-merkle-tree"
   );
 
+  const isEmpty = stateView.pendingDeposits.length === 0;
+  const stateRootGindex = blockView.type.getPathInfo(["stateRoot"]).gindex;
+  const isProgressiveList =
+    stateView.type.fields.pendingDeposits.constructor.name ===
+    "ProgressiveListCompositeType";
+
   log(`There are ${stateView.pendingDeposits.length} pending deposits`);
-  const generalizedIndex =
-    stateView.pendingDeposits.length > 0
-      ? concatGindices([
-          blockView.type.getPathInfo(["stateRoot"]).gindex,
-          stateView.type.getPathInfo(["pendingDeposits", 0]).gindex,
-          toGindex(3, 4n), // depth 3, index 4 for slot = 12
-        ])
-      : concatGindices([
-          blockView.type.getPathInfo(["stateRoot"]).gindex,
-          stateView.type.getPathInfo(["pendingDeposits", 0]).gindex,
-        ]);
+  let generalizedIndex;
+  if (isEmpty && isProgressiveList) {
+    // An empty progressive list has no element at index zero. Prove its
+    // length, the right child of the list root.
+    generalizedIndex = concatGindices([
+      stateRootGindex,
+      stateView.type.getPathInfo(["pendingDeposits"]).gindex,
+      3n,
+    ]);
+  } else {
+    generalizedIndex = concatGindices([
+      stateRootGindex,
+      stateView.type.getPathInfo(["pendingDeposits", 0]).gindex,
+    ]);
+    if (!isEmpty) {
+      // depth 3, field index 4 for the slot in a PendingDeposit.
+      generalizedIndex = concatGindices([generalizedIndex, toGindex(3, 4n)]);
+    }
+  }
   log(
-    `Generalized index for the slot of the first pending deposit or the root node of the first pending deposit in the beacon block: ${generalizedIndex}`
+    `Generalized index for the first pending deposit slot or empty queue: ${generalizedIndex}`
   );
   let firstPendingDepositSlot = 1;
   let firstPendingDepositPubKey = "0x";
-  if (stateView.pendingDeposits.length == 0) {
+  if (isEmpty) {
     log("No deposits in the deposit queue");
   } else {
     const firstPendingDeposit = stateView.pendingDeposits.get(0);
@@ -186,7 +200,7 @@ async function generateFirstPendingDepositSlotProof({
   }
 
   log(
-    `Generating proof for the the first pending deposit slot to beacon block root ${toHex(
+    `Generating first pending deposit or empty queue proof to beacon block root ${toHex(
       blockTree.root
     )}`
   );
@@ -194,13 +208,13 @@ async function generateFirstPendingDepositSlotProof({
     type: ProofType.single,
     gindex: generalizedIndex,
   });
-  log(`First pending deposit slot leaf: ${toHex(proofObj.leaf)}`);
+  log(`First pending deposit or empty queue leaf: ${toHex(proofObj.leaf)}`);
   const proofBytes = toHex(concatProof(proofObj));
   log(
-    `First pending deposit slot proof of depth ${proofObj.witnesses.length} in bytes:\n${proofBytes}`
+    `First pending deposit or empty queue proof of depth ${proofObj.witnesses.length} in bytes:\n${proofBytes}`
   );
 
-  if (test) {
+  if (test && !isEmpty) {
     // Generate the proof of the slot within the first pending deposit
     const subTreeGeneralizedIndex = concatGindices([
       blockView.type.getPathInfo(["stateRoot"]).gindex,
@@ -232,7 +246,7 @@ async function generateFirstPendingDepositSlotProof({
     root: toHex(blockTree.root),
     leaf: toHex(proofObj.leaf),
     slot: firstPendingDepositSlot,
-    isEmpty: stateView.pendingDeposits.length === 0,
+    isEmpty,
   };
 }
 

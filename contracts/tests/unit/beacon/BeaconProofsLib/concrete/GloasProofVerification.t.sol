@@ -82,14 +82,36 @@ contract Unit_Concrete_BeaconProofsLib_GloasProofVerification_Test is Unit_Beaco
         assertFalse(isEmpty);
     }
 
-    function test_verifyFirstPendingDeposit_acceptsGloasEmptyQueuePath() public view {
-        uint256 gindex = beaconProofs.gloasPendingDepositGindex(0);
-        bytes memory proof = _makeProofForIndex(gindex, keccak256("firstWitness"));
-        bytes32 beaconRoot = _rootFromProof(proof, bytes32(0), gindex);
+    function test_verifyFirstPendingDeposit_acceptsGloasEmptyQueueLength() public view {
+        // SSZ ProgressiveList length mix-in is the right child of pending_deposits.
+        uint256 lengthGindex = 46875;
+        bytes memory proof = _makeProofForIndex(lengthGindex, bytes32(0));
+        assertEq(proof.length, 15 * 32);
+        bytes32 beaconRoot = _rootFromProof(proof, bytes32(0), lengthGindex);
 
         bool isEmpty = gloasBeaconProofs.verifyFirstPendingDeposit(beaconRoot, 0, proof);
 
         assertTrue(isEmpty);
+    }
+
+    function test_verifyFirstPendingDeposit_RevertWhen_gloasQueueLengthIsNonzero() public {
+        uint256 lengthGindex = 46875;
+        bytes memory proof = _makeProofForIndex(lengthGindex, keccak256("nonempty data root"));
+        bytes32 beaconRoot = _rootFromProof(proof, Endian.toLittleEndianUint64(1), lengthGindex);
+
+        vm.expectRevert("Invalid empty deposits proof");
+        gloasBeaconProofs.verifyFirstPendingDeposit(beaconRoot, 1, proof);
+    }
+
+    function test_verifyFirstPendingDeposit_RevertWhen_proofTargetsNonexistentFirstEntry() public {
+        // The old 16-witness proof describes a tree with an artificial first entry.
+        uint256 gindex = beaconProofs.gloasPendingDepositGindex(0);
+        bytes memory proof = _makeProofForIndex(gindex, bytes32(0));
+        assertEq(proof.length, 16 * 32);
+        bytes32 beaconRoot = _rootFromProof(proof, bytes32(0), gindex);
+
+        vm.expectRevert("Invalid deposit slot proof");
+        gloasBeaconProofs.verifyFirstPendingDeposit(beaconRoot, 1, proof);
     }
 
     function test_verifyValidator_RevertWhen_invalidGloasProof() public {

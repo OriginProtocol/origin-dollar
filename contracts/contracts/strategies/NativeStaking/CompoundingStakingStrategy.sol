@@ -773,10 +773,9 @@ contract CompoundingStakingStrategy is
     /// @param firstPendingDeposit a `FirstPendingDepositSlotProofData` struct containing:
     /// - slot: The beacon chain slot of the first deposit in the beacon chain's deposit queue.
     ///   Can be any non-zero value if the deposit queue is empty.
-    /// - proof: The merkle proof of the first pending deposit's slot to the beacon block root.
-    ///   Can be either:
-    ///   * 40 witness hashes for BeaconBlock.state.PendingDeposits[0].slot when the deposit queue is not empty.
-    ///   * 37 witness hashes for BeaconBlock.state.PendingDeposits[0] when the deposit queue is empty.
+    /// - proof: The merkle proof to the beacon block root. Can be either:
+    ///   * 19 witness hashes for BeaconBlock.state.pending_deposits[0].slot when the deposit queue is not empty.
+    ///   * 15 witness hashes proving the length of BeaconBlock.state.pending_deposits is zero when empty.
     ///   The 32 byte witness hashes are concatenated together starting from the leaf node.
     /// @param strategyValidatorData a `StrategyValidatorProofData` struct containing:
     /// - withdrawableEpoch: The withdrawable epoch of the validator the strategy is depositing to.

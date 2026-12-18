@@ -30,6 +30,7 @@ contract Unit_Concrete_CompoundingStakingStrategy_ForkAwareStrategyBalances_Test
     uint256 private constant VALIDATOR_1_PUBKEY_GINDEX = 747072;
     uint256 private constant VALIDATOR_1_WITHDRAWABLE_GINDEX = 747079;
     uint256 private constant FIRST_PENDING_DEPOSIT_SLOT_GINDEX = 749988;
+    uint256 private constant PENDING_DEPOSITS_LENGTH_GINDEX = 46875;
     uint256 private constant BALANCES_CONTAINER_GINDEX = 2919;
     uint256 private constant PENDING_DEPOSITS_CONTAINER_GINDEX = 23437;
     uint64 private constant EXECUTION_SLOT = ACTIVATION_SLOT + 32;
@@ -198,6 +199,52 @@ contract Unit_Concrete_CompoundingStakingStrategy_ForkAwareStrategyBalances_Test
         validatorData.withdrawableEpochProof = withdrawableProof;
         compoundingStakingStrategy.verifyDeposit(pendingRoot, processedSlot, firstPending, validatorData);
         assertEq(compoundingStakingStrategy.depositListLength(), 0);
+    }
+
+    function test_verifyDeposit_clearsLastDepositWithGloasEmptyQueueProof() public {
+        bytes32 pendingRoot = _stakeAndVerifyGloasValidator();
+        uint64 processedSlot = ACTIVATION_SLOT + 96;
+        uint64 timestamp = _calcNextBlockTimestamp(processedSlot);
+        vm.warp(timestamp);
+        _confirmDeposit(pendingRoot, CHILD_SLOT);
+
+        uint64 withdrawableEpoch = type(uint64).max;
+        (bytes32 blockRoot, bytes memory lengthProof, bytes memory withdrawableProof) = _pairedProofs(
+            PENDING_DEPOSITS_LENGTH_GINDEX,
+            bytes32(0),
+            VALIDATOR_1_WITHDRAWABLE_GINDEX,
+            Endian.toLittleEndianUint64(withdrawableEpoch)
+        );
+        assertEq(lengthProof.length, 15 * 32);
+        mockBeaconRootsContract.setBeaconRoot(timestamp, blockRoot);
+
+        compoundingStakingStrategy.verifyDeposit(
+            pendingRoot,
+            processedSlot,
+            FirstPendingDepositSlotProofData(1, lengthProof),
+            StrategyValidatorProofData(withdrawableEpoch, withdrawableProof)
+        );
+        assertEq(compoundingStakingStrategy.depositListLength(), 0);
+
+        // Both verified validators now account for the balance. No pending
+        // deposit proofs are required in the next snapshot.
+        BalanceProofs memory balanceProofs = _emptyBalanceProofs(2);
+        bytes32 balanceLeaf = Endian.toLittleEndianUint64(VALIDATOR_BALANCE_GWEI);
+        balanceLeaf |= bytes32(uint256(balanceLeaf) >> 64);
+        (balanceProofs.balancesContainerRoot, balanceProofs.validatorBalanceProofs[0]) =
+            _singleElementGloasList(balanceLeaf);
+        balanceProofs.validatorBalanceLeaves[0] = balanceLeaf;
+        balanceProofs.validatorBalanceLeaves[1] = balanceLeaf;
+        balanceProofs.validatorBalanceProofs[1] = balanceProofs.validatorBalanceProofs[0];
+        balanceProofs.balancesContainerProof = new bytes(_depth(BALANCES_CONTAINER_GINDEX) * 32);
+        bytes32 snapshotRoot = _rootFromProof(
+            BALANCES_CONTAINER_GINDEX, balanceProofs.balancesContainerRoot, balanceProofs.balancesContainerProof
+        );
+        vm.warp(timestamp + 12);
+        mockBeaconRootsContract.setBeaconRoot(block.timestamp, snapshotRoot);
+        _snapBalances();
+        compoundingStakingStrategy.verifyBalances(balanceProofs, _emptyPendingDepositProofs(0));
+        assertEq(compoundingStakingStrategy.lastVerifiedEthBalance(), uint256(VALIDATOR_BALANCE_GWEI) * 2 gwei);
     }
 
     function test_verifyDeposit_RevertWhen_depositStillAtQueueHead() public {

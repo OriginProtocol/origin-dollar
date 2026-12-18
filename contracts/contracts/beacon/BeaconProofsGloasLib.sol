@@ -25,6 +25,8 @@ library BeaconProofsGloasLib {
         2957;
     /// @dev Left child of a progressive list root; the right child holds its length.
     uint256 internal constant PROGRESSIVE_LIST_CHUNKS_GENERALIZED_INDEX = 2;
+    /// @dev Right child of a progressive list root; contains its length.
+    uint256 internal constant PROGRESSIVE_LIST_LENGTH_GENERALIZED_INDEX = 3;
     /// @dev Successive progressive subtrees contain 1, 4, 16, ... chunks.
     uint256 internal constant PROGRESSIVE_LIST_BASE_CHUNK_COUNT = 1;
     uint256 internal constant PROGRESSIVE_LIST_SCALING_FACTOR = 4;
@@ -368,14 +370,13 @@ library BeaconProofsGloasLib {
     }
 
     /// @notice Verifies an empty pending-deposits queue or the first pending deposit's slot.
-    /// @dev For an empty queue, proves a zero chunk at the first deposit path (16 witnesses).
+    /// @dev For an empty queue, proves the pending-deposits list length is zero (15 witnesses).
     /// Otherwise proves the slot field within the first PendingDeposit (19 witnesses).
-    /// Emptiness relies on the canonical Gloas state encoding, rather than a direct length proof.
     /// @param beaconBlockRoot The nonzero Gloas beacon block root.
     /// @param slot The first pending deposit's slot as a native uint64; ignored for an empty queue.
-    /// @param proof Concatenated siblings towards the block root: 512 bytes for the empty-queue
+    /// @param proof Concatenated siblings towards the block root: 480 bytes for the empty-queue
     /// proof, or 608 bytes for the slot proof. The slot is encoded as little-endian SSZ internally.
-    /// @return isEmptyDepositQueue True for the zero-chunk proof, false for a valid slot proof.
+    /// @return isEmptyDepositQueue True for the zero-length proof, false for a valid slot proof.
     function verifyFirstPendingDeposit(
         bytes32 beaconBlockRoot,
         uint64 slot,
@@ -383,22 +384,28 @@ library BeaconProofsGloasLib {
     ) internal view returns (bool isEmptyDepositQueue) {
         require(beaconBlockRoot != bytes32(0), "Invalid block root");
 
-        uint256 firstPendingDepositGindex = pendingDepositGindex(0);
+        // An empty progressive list has no first element to prove. Prove its
+        // length mix-in directly, which exists for both empty and nonempty lists.
+        uint256 lengthGindex = concatGeneralizedIndices(
+            pendingDepositsContainerGindex(),
+            PROGRESSIVE_LIST_LENGTH_GENERALIZED_INDEX
+        );
 
-        if (
-            hasValidProofLength(proof, firstPendingDepositGindex) &&
-            Merkle.verifyInclusionSha256({
-                proof: proof,
-                root: beaconBlockRoot,
-                leaf: bytes32(0),
-                index: firstPendingDepositGindex
-            })
-        ) {
+        if (hasValidProofLength(proof, lengthGindex)) {
+            require(
+                Merkle.verifyInclusionSha256({
+                    proof: proof,
+                    root: beaconBlockRoot,
+                    leaf: bytes32(0),
+                    index: lengthGindex
+                }),
+                "Invalid empty deposits proof"
+            );
             return true;
         }
 
         uint256 slotGindex = concatGeneralizedIndices(
-            firstPendingDepositGindex,
+            pendingDepositGindex(0),
             toGindex(
                 PENDING_DEPOSIT_CONTAINER_HEIGHT,
                 PENDING_DEPOSIT_SLOT_INDEX

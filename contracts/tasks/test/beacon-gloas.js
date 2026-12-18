@@ -4,6 +4,7 @@ const { assertGloasProgressiveSsz } = require("../../utils/beacon");
 const {
   generateDepositSlotProof,
   generateChildRootProof,
+  generateFirstPendingDepositSlotProof,
 } = require("../../utils/proofs");
 const { toHex } = require("../../utils/units");
 const { createHash } = require("crypto");
@@ -113,6 +114,62 @@ describe("Glamsterdam beacon proof support", () => {
     expect(fields.pendingDeposits.getPropertyGindex(100).toString()).to.equal(
       "24079"
     );
+  });
+
+  it("proves empty Gloas queue length and preserves the legacy empty entry proof", async () => {
+    const { ssz } = await esmImport("@lodestar/types");
+    for (const [fork, expectedGindex, expectedWitnesses] of [
+      ["gloas", 46875n, 15],
+      ["fulu", 198105366528n, 37],
+    ]) {
+      const { BeaconState, BeaconBlock } = ssz[fork];
+      const stateView = BeaconState.defaultView();
+      const block = BeaconBlock.defaultValue();
+      block.stateRoot = stateView.hashTreeRoot();
+      const blockView = BeaconBlock.toView(block);
+      const blockTree = blockView.tree.clone();
+      blockTree.setNode(11n, stateView.node);
+      const proof = await generateFirstPendingDepositSlotProof({
+        blockView,
+        blockTree,
+        stateView,
+        test: true,
+      });
+      expect(proof.isEmpty).to.equal(true);
+      expect(proof.slot).to.equal(1);
+      expect(proof.generalizedIndex).to.equal(expectedGindex);
+      expect(proof.leaf).to.equal(toHex(new Uint8Array(32)));
+      expect((proof.proof.length - 2) / 64).to.equal(expectedWitnesses);
+      expect(proof.root).to.equal(toHex(blockView.hashTreeRoot()));
+    }
+  });
+
+  it("proves the first pending deposit slot for a nonempty Gloas queue", async () => {
+    const { ssz } = await esmImport("@lodestar/types");
+    const { BeaconState, BeaconBlock, PendingDeposit } = ssz.gloas;
+    const state = BeaconState.defaultValue();
+    const deposit = PendingDeposit.defaultValue();
+    deposit.slot = 123456;
+    state.pendingDeposits = [deposit];
+    const stateView = BeaconState.toView(state);
+    const block = BeaconBlock.defaultValue();
+    block.stateRoot = stateView.hashTreeRoot();
+    const blockView = BeaconBlock.toView(block);
+    const blockTree = blockView.tree.clone();
+    blockTree.setNode(11n, stateView.node);
+
+    const proof = await generateFirstPendingDepositSlotProof({
+      blockView,
+      blockTree,
+      stateView,
+    });
+    expect(proof.isEmpty).to.equal(false);
+    expect(proof.slot).to.equal(deposit.slot);
+    expect(proof.generalizedIndex).to.equal(749988n);
+    expect((proof.proof.length - 2) / 64).to.equal(19);
+    const slotRoot = Buffer.alloc(32);
+    slotRoot.writeBigUInt64LE(BigInt(deposit.slot));
+    expect(proof.leaf).to.equal(toHex(slotRoot));
   });
 
   it("proves the parent and child slots from Lodestar data after missed slots", async () => {
