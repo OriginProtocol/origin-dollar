@@ -1,0 +1,144 @@
+const { expect } = require("chai");
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
+const ts = require("typescript");
+
+const GOVERNOR = "0x000000000000000000000000000000000000cafe";
+const OTHER = "0x00000000000000000000000000000000000a11ce";
+const ZERO = "0x0000000000000000000000000000000000000000";
+const ACTIVATION = 1797361944;
+
+function loadAction() {
+  let activeImplementation = "old-implementation";
+  let activeRouter = "old-router";
+  const upgrades = [];
+  const strategy = {
+    address: "strategy-proxy",
+    governor: async () => GOVERNOR,
+    vaultAddress: async () => "vault",
+    platformAddress: async () => ZERO,
+    implementation: async () => activeImplementation,
+    BEACON_PROOFS: async () => activeRouter,
+    connect: () => strategy,
+    upgradeTo: async (implementation) => {
+      upgrades.push(implementation);
+      activeImplementation = implementation;
+      activeRouter = "router";
+      return {};
+    },
+  };
+  const candidate = {
+    address: "implementation",
+    vaultAddress: async () => "vault",
+    platformAddress: async () => ZERO,
+    BEACON_PROOFS: async () => "router",
+  };
+  const router = {
+    address: "router",
+    GLAMSTERDAM_ACTIVATION_TIMESTAMP: async () => ({
+      eq: (value) => value === ACTIVATION,
+    }),
+    LEGACY_BEACON_PROOFS: async () => "legacy",
+    GLOAS_BEACON_PROOFS: async () => "gloas",
+    verifierForTimestamp: async (timestamp) =>
+      timestamp === 0 ? "legacy" : "gloas",
+  };
+  const byName = {
+    CompoundingStakingStrategyProxy: strategy,
+    CompoundingStakingStrategy: candidate,
+    BeaconProofsForkRouter: router,
+    BeaconProofs: { address: "legacy" },
+    BeaconProofsGloas: { address: "gloas" },
+    OETHVaultProxy: { address: "vault" },
+  };
+  const source = fs.readFileSync(
+    path.join(__dirname, "../actions/upgradeHoodiBeaconProofRouter.ts"),
+    "utf8"
+  );
+  const js = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS },
+  }).outputText;
+  let action;
+  vm.runInNewContext(js, {
+    exports: {},
+    require: (name) => {
+      if (name === "ethers")
+        return { ethers: { constants: { AddressZero: ZERO } } };
+      if (name === "../lib/action")
+        return {
+          action: (a) => {
+            action = a;
+          },
+        };
+      if (name === "../lib/contracts") {
+        return {
+          getContract: async (name) => byName[name],
+          getContractAt: async (_, address) =>
+            Object.values(byName).find((c) => c.address === address),
+        };
+      }
+      if (name === "../../utils/txLogger")
+        return { logTxDetails: async () => {} };
+      throw new Error(name);
+    },
+  });
+  return { action, upgrades, candidate, router };
+}
+
+const context = {
+  signer: { getAddress: async () => GOVERNOR },
+  log: { info() {} },
+};
+
+async function expectFailure(action, ctx, message) {
+  let error;
+  try {
+    await action.run(ctx);
+  } catch (e) {
+    error = e;
+  }
+  expect(error.message).to.include(message);
+}
+
+describe("Hoodi fork router upgrade", () => {
+  it("uses the governor to upgrade the recorded implementation once", async () => {
+    const { action, upgrades } = loadAction();
+    expect(action.chains).to.deep.equal([560048]);
+    await action.run(context);
+    await action.run(context);
+    expect(upgrades).to.deep.equal(["implementation"]);
+  });
+
+  it("rejects a signer that is not the governor", async () => {
+    const { action, upgrades } = loadAction();
+    await expectFailure(
+      action,
+      { ...context, signer: { getAddress: async () => OTHER } },
+      "not the strategy governor"
+    );
+    expect(upgrades).to.deep.equal([]);
+  });
+
+  it("rejects an implementation pointing to a different router", async () => {
+    const { action, upgrades, candidate } = loadAction();
+    candidate.BEACON_PROOFS = async () => "old-router";
+    await expectFailure(
+      action,
+      context,
+      "Unexpected Hoodi strategy configuration"
+    );
+    expect(upgrades).to.deep.equal([]);
+  });
+
+  it("rejects an incorrect fork activation timestamp", async () => {
+    const { action, upgrades, router } = loadAction();
+    router.GLAMSTERDAM_ACTIVATION_TIMESTAMP = async () => ({ eq: () => false });
+    await expectFailure(
+      action,
+      context,
+      "Unexpected Hoodi proof router configuration"
+    );
+    expect(upgrades).to.deep.equal([]);
+  });
+});

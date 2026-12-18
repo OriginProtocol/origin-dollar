@@ -12,7 +12,7 @@
 | eth, hyper | crossChainRelayHyperEVM |
 | arb | updateVotemarketEpochs |
 | eth, base | crossChainRelay, manageMerklBribes, proposeVaultStrategyMoves, relayCCTPMessage |
-| hoodi | claimHoodiGovernance |
+| hoodi | claimHoodiGovernance, upgradeHoodiBeaconProofRouter |
 | eth, sonic, base, plume | otokenAddWithdrawalQueueLiquidity |
 | eth, sonic, hyper, base, arb, plume, hoodi | healthcheck |
 
@@ -21,11 +21,11 @@
 | module | # chains | chains |
 |---|---|---|
 | `tasks/lib/action` | 7 | eth, sonic, hyper, base, arb, plume, hoodi |
+| `tasks/lib/logger` | 7 | eth, sonic, hyper, base, arb, plume, hoodi |
 | `tasks/lib/network` | 7 | eth, sonic, hyper, base, arb, plume, hoodi |
+| `utils/logger` | 7 | eth, sonic, hyper, base, arb, plume, hoodi |
 | `tasks/lib/contracts` | 6 | eth, sonic, hyper, base, plume, hoodi |
-| `tasks/lib/logger` | 6 | eth, sonic, hyper, base, arb, plume |
-| `utils/logger` | 6 | eth, sonic, hyper, base, arb, plume |
-| `utils/txLogger` | 5 | eth, sonic, hyper, base, plume |
+| `utils/txLogger` | 6 | eth, sonic, hyper, base, plume, hoodi |
 | `utils/addresses` | 4 | eth, hyper, base, arb |
 | `tasks/lib/signer` | 3 | eth, base, arb |
 | `utils/cctp` | 3 | eth, hyper, base |

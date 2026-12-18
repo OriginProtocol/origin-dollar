@@ -12,6 +12,7 @@ import { IWETH9 } from "../../interfaces/IWETH9.sol";
 import { BeaconRoots } from "../../beacon/BeaconRoots.sol";
 import { PartialWithdrawal } from "../../beacon/PartialWithdrawal.sol";
 import { IBeaconProofs } from "../../interfaces/IBeaconProofs.sol";
+import { IBeaconProofsForkRouter } from "../../interfaces/IBeaconProofsForkRouter.sol";
 import { InitializableAbstractStrategy } from "../../utils/InitializableAbstractStrategy.sol";
 
 /**
@@ -54,7 +55,7 @@ abstract contract CompoundingValidatorStorage is Governable, Pausable {
     address internal immutable BEACON_CHAIN_DEPOSIT_CONTRACT;
     /// @notice Address of the OETH Vault proxy contract
     address internal immutable VAULT_ADDRESS;
-    /// @notice Address of the Beacon Proofs contract that verifies beacon chain data
+    /// @notice Address of the beacon proofs fork router.
     address public immutable BEACON_PROOFS;
     /// @notice The timestamp of the Beacon chain genesis.
     /// @dev this is different on Testnets like Hoodi so is set at deployment time.
@@ -175,7 +176,7 @@ abstract contract CompoundingValidatorStorage is Governable, Pausable {
     /// @param _wethAddress Address of the Erc20 WETH Token contract
     /// @param _vaultAddress Address of the Vault
     /// @param _beaconChainDepositContract Address of the beacon chain deposit contract
-    /// @param _beaconProofs Address of the Beacon Proofs contract that verifies beacon chain data
+    /// @param _beaconProofs Address of the beacon proofs fork router
     /// @param _beaconGenesisTimestamp The timestamp of the Beacon chain's genesis.
     constructor(
         address _wethAddress,
@@ -187,6 +188,20 @@ abstract contract CompoundingValidatorStorage is Governable, Pausable {
         WETH = _wethAddress;
         BEACON_CHAIN_DEPOSIT_CONTRACT = _beaconChainDepositContract;
         VAULT_ADDRESS = _vaultAddress;
+        // Timestamp zero always selects the legacy verifier. Check that the router
+        // implements the selector and returns an existing verifier.
+        (bool success, bytes memory result) = _beaconProofs.staticcall(
+            abi.encodeCall(
+                IBeaconProofsForkRouter.verifierForTimestamp,
+                (uint64(0))
+            )
+        );
+        require(
+            success &&
+                result.length == 32 &&
+                abi.decode(result, (address)).code.length != 0,
+            "Invalid beacon proofs router"
+        );
         BEACON_PROOFS = _beaconProofs;
         BEACON_GENESIS_TIMESTAMP = _beaconGenesisTimestamp;
 
@@ -208,7 +223,7 @@ contract CompoundingStakingStrategy is
     ///   `vaultAddress` the address of the OETH Vault contract
     /// @param _wethAddress Address of the WETH Token contract
     /// @param _beaconChainDepositContract Address of the beacon chain deposit contract
-    /// @param _beaconProofs Address of the Beacon Proofs contract that verifies beacon chain data
+    /// @param _beaconProofs Address of the beacon proofs fork router
     /// @param _beaconGenesisTimestamp The timestamp of the Beacon chain's genesis.
     constructor(
         BaseStrategyConfig memory _baseConfig,
@@ -600,7 +615,9 @@ contract CompoundingStakingStrategy is
 
         // Verify the validator index is for the validator with the given public key.
         // Also verify the validator's withdrawal credentials
-        IBeaconProofs(BEACON_PROOFS).verifyValidator(
+        IBeaconProofs beaconProofs = IBeaconProofsForkRouter(BEACON_PROOFS)
+            .verifierForTimestamp(nextBlockTimestamp);
+        beaconProofs.verifyValidator(
             blockRoot,
             pubKeyHash,
             validatorPubKeyProof,
@@ -747,20 +764,24 @@ contract CompoundingStakingStrategy is
 
         // Get the parent beacon block root of the next block which is the block root of the deposit verification slot.
         // This will revert if the slot after the verification slot was missed.
-        bytes32 depositBlockRoot = BeaconRoots.parentBlockRoot(
-            _calcNextBlockTimestamp(depositProcessedSlot)
+        uint64 nextBlockTimestamp = _calcNextBlockTimestamp(
+            depositProcessedSlot
         );
+        bytes32 depositBlockRoot = BeaconRoots.parentBlockRoot(
+            nextBlockTimestamp
+        );
+        IBeaconProofs beaconProofs = IBeaconProofsForkRouter(BEACON_PROOFS)
+            .verifierForTimestamp(nextBlockTimestamp);
 
         // Verify the slot of the first pending deposit matches the beacon chain
-        bool isDepositQueueEmpty = IBeaconProofs(BEACON_PROOFS)
-            .verifyFirstPendingDeposit(
-                depositBlockRoot,
-                firstPendingDeposit.slot,
-                firstPendingDeposit.proof
-            );
+        bool isDepositQueueEmpty = beaconProofs.verifyFirstPendingDeposit(
+            depositBlockRoot,
+            firstPendingDeposit.slot,
+            firstPendingDeposit.proof
+        );
 
         // Verify the withdrawableEpoch on the validator of the strategy's deposit
-        IBeaconProofs(BEACON_PROOFS).verifyValidatorWithdrawable(
+        beaconProofs.verifyValidatorWithdrawable(
             depositBlockRoot,
             strategyValidator.index,
             strategyValidatorData.withdrawableEpoch,
@@ -1010,6 +1031,9 @@ contract CompoundingStakingStrategy is
         Balances memory balancesMem = snappedBalance;
         // Check the balances are the latest
         require(balancesMem.timestamp > 0, "No snapped balances");
+        // Use the same verifier for all proofs against the snapped root.
+        IBeaconProofs beaconProofs = IBeaconProofsForkRouter(BEACON_PROOFS)
+            .verifierForTimestamp(balancesMem.timestamp);
 
         uint256 verifiedValidatorsCount = verifiedValidators.length;
         uint256 totalValidatorBalance = 0;
@@ -1028,7 +1052,7 @@ contract CompoundingStakingStrategy is
                 "Invalid balance leaves"
             );
             // verify beaconBlock.state.balances root to beacon block root
-            IBeaconProofs(BEACON_PROOFS).verifyBalancesContainer(
+            beaconProofs.verifyBalancesContainer(
                 balancesMem.blockRoot,
                 balanceProofs.balancesContainerRoot,
                 balanceProofs.balancesContainerProof
@@ -1047,7 +1071,7 @@ contract CompoundingStakingStrategy is
                 ];
                 // verify validator's balance in beaconBlock.state.balances to the
                 // beaconBlock.state.balances container root
-                uint256 validatorBalanceGwei = IBeaconProofs(BEACON_PROOFS)
+                uint256 validatorBalanceGwei = beaconProofs
                     .verifyValidatorBalance(
                         balanceProofs.balancesContainerRoot,
                         balanceProofs.validatorBalanceLeaves[i],
@@ -1136,7 +1160,7 @@ contract CompoundingStakingStrategy is
             );
 
             // Verify from the root of the pending deposit list container to the beacon block root
-            IBeaconProofs(BEACON_PROOFS).verifyPendingDepositsContainer(
+            beaconProofs.verifyPendingDepositsContainer(
                 balancesMem.blockRoot,
                 pendingDepositProofs.pendingDepositContainerRoot,
                 pendingDepositProofs.pendingDepositContainerProof
@@ -1147,7 +1171,7 @@ contract CompoundingStakingStrategy is
                 bytes32 pendingDepositRoot = depositList[i];
 
                 // Verify the strategy's deposit is still pending on the beacon chain.
-                IBeaconProofs(BEACON_PROOFS).verifyPendingDeposit(
+                beaconProofs.verifyPendingDeposit(
                     pendingDepositProofs.pendingDepositContainerRoot,
                     pendingDepositRoot,
                     pendingDepositProofs.pendingDepositProofs[i],

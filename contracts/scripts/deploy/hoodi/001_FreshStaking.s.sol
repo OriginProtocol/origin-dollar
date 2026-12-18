@@ -50,9 +50,9 @@ contract $001_FreshStaking is AbstractDeployScript("001_FreshStaking") {
 
         BeaconProofs legacy = new BeaconProofs();
         BeaconProofsGloas gloas = new BeaconProofsGloas();
-        // Zero selects legacy first; the router still accepts Gloas proofs via its fallback.
+        // The activation timestamp must be configured before deploying the router.
         BeaconProofsForkRouter router = new BeaconProofsForkRouter(
-            address(legacy), address(gloas), vm.envOr("HOODI_GLAMSTERDAM_TIMESTAMP", uint256(0))
+            address(legacy), address(gloas), vm.envUint("HOODI_GLAMSTERDAM_TIMESTAMP"), GENESIS
         );
         CompoundingStakingStrategy strategyImpl = new CompoundingStakingStrategy(
             InitializableAbstractStrategy.BaseStrategyConfig({
@@ -125,7 +125,11 @@ contract $001_FreshStaking is AbstractDeployScript("001_FreshStaking") {
         require(vault.operatorAddr() == relayer, "Wrong operator");
         require(vault.defaultStrategy() == strategyAddress, "Wrong default strategy");
         require(strategy.validatorRegistrator() == relayer, "Wrong registrator");
-        require(strategy.BEACON_PROOFS() == resolver.resolve("BEACON_PROOFS_ROUTER"), "Wrong verifier");
+        // A later implementation can be deployed and recorded before the
+        // relayer upgrades this proxy. Both routers use the same verifiers.
+        BeaconProofsForkRouter router = BeaconProofsForkRouter(strategy.BEACON_PROOFS());
+        require(router.LEGACY_BEACON_PROOFS() == resolver.resolve("BEACON_PROOFS_LEGACY"), "Wrong legacy verifier");
+        require(router.GLOAS_BEACON_PROOFS() == resolver.resolve("BEACON_PROOFS_GLOAS"), "Wrong Gloas verifier");
         require(strategy.vaultAddress() == vaultAddress, "Wrong vault");
         require(strategy.initialDepositAmountWei() == 1 ether, "Wrong initial deposit");
         address user = address(0xBEEF);

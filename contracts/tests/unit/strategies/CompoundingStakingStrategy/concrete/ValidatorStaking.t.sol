@@ -278,7 +278,7 @@ contract Unit_Concrete_CompoundingStakingStrategy_ValidatorStaking_Test is Unit_
         TestValidator storage validatorData = testValidators[validatorIndex];
         bytes32 pubKeyHash = _hashPubKey(validatorData.publicKey);
         uint64 amountGwei = uint64(amountWei / 1 gwei);
-        pendingDepositRoot = mockBeaconProofs.merkleizePendingDeposit(
+        pendingDepositRoot = beaconProofsRouter.merkleizePendingDeposit(
             pubKeyHash,
             abi.encodePacked(_withdrawalCredentialsBytes32()),
             amountGwei,

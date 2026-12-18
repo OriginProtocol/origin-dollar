@@ -1,114 +1,96 @@
 // SPDX-License-Identifier: BUSL-1.1
 pragma solidity ^0.8.0;
 
-// --- Test base
-import {Unit_BeaconProofsLib_Shared_Test} from "tests/unit/beacon/BeaconProofsLib/shared/Shared.t.sol";
-
-// --- Project imports
-import {BeaconProofs} from "contracts/beacon/BeaconProofs.sol";
-import {BeaconProofsForkRouter} from "contracts/beacon/BeaconProofsForkRouter.sol";
+import {Base} from "tests/Base.t.sol";
+import {Beacon} from "tests/utils/artifacts/Beacon.sol";
 import {IBeaconProofs} from "contracts/interfaces/IBeaconProofs.sol";
+import {IBeaconProofsForkRouter} from "contracts/interfaces/IBeaconProofsForkRouter.sol";
 
-contract Unit_Concrete_BeaconProofsLib_ForkRouter_Test is Unit_BeaconProofsLib_Shared_Test {
-    BeaconProofsForkRouter internal router;
+contract Unit_Concrete_BeaconProofsLib_ForkRouter_Test is Base {
+    uint64 internal constant GENESIS = 1_000;
+    uint64 internal constant ACTIVATION_TIMESTAMP = GENESIS + 12 * 100;
+    uint64 internal constant TRANSITION_DELAY = 32 * 12;
+    IBeaconProofs internal legacy;
+    IBeaconProofs internal gloas;
+    IBeaconProofsForkRouter internal router;
 
     function setUp() public override {
         super.setUp();
+        legacy = IBeaconProofs(vm.deployCode(Beacon.PROOFS));
+        gloas = IBeaconProofs(vm.deployCode(Beacon.GLOAS_PROOFS));
+        router = IBeaconProofsForkRouter(
+            vm.deployCode(
+                Beacon.FORK_ROUTER, abi.encode(address(legacy), address(gloas), ACTIVATION_TIMESTAMP, GENESIS)
+            )
+        );
 
-        BeaconProofs legacyBeaconProofs = new BeaconProofs();
-        router = new BeaconProofsForkRouter(address(legacyBeaconProofs), address(gloasBeaconProofs), 1_000);
+        vm.warp(ACTIVATION_TIMESTAMP + 48 * 12);
     }
 
-    function test_verifyValidator_usesLegacyBeforeActivation() public view {
-        uint40 validatorIndex = 100;
+    function test_verifierForTimestamp_historicalLegacyAfterActivation() public {
+        assertEq(address(router.verifierForTimestamp(ACTIVATION_TIMESTAMP - 12)), address(legacy));
+    }
+
+    function test_verifierForTimestamp_activationBlockParentIsLegacy() public {
+        assertEq(address(router.verifierForTimestamp(ACTIVATION_TIMESTAMP)), address(legacy));
+    }
+
+    function test_verifierForTimestamp_RevertWhen_firstSlotAfterActivation() public {
+        vm.expectRevert("Gloas transition delay");
+        router.verifierForTimestamp(ACTIVATION_TIMESTAMP + 12);
+    }
+
+    function test_verifierForTimestamp_RevertWhen_lastSlotBeforeTransitionEnds() public {
+        vm.expectRevert("Gloas transition delay");
+        router.verifierForTimestamp(ACTIVATION_TIMESTAMP + TRANSITION_DELAY - 12);
+    }
+
+    function test_verifierForTimestamp_afterTransitionDelay() public view {
+        assertEq(address(router.verifierForTimestamp(ACTIVATION_TIMESTAMP + TRANSITION_DELAY)), address(gloas));
+    }
+
+    function test_verifierForTimestamp_laterGloasSlot() public view {
+        assertEq(address(router.verifierForTimestamp(ACTIVATION_TIMESTAMP + TRANSITION_DELAY + 12)), address(gloas));
+    }
+
+    function test_merkleizePendingDeposit_matchesBothVerifiers() public view {
         bytes32 pubKeyHash = keccak256("pubkey");
-        bytes32 withdrawalCredentials = keccak256("withdrawalCredentials");
-        uint256 gindex = _legacyValidatorFieldGindex(validatorIndex, 0);
-        bytes memory proof = _makeProofForIndex(gindex, withdrawalCredentials);
-        bytes32 beaconRoot = _rootFromProof(proof, pubKeyHash, gindex);
-
-        IBeaconProofs(address(router))
-            .verifyValidator(beaconRoot, pubKeyHash, proof, validatorIndex, withdrawalCredentials);
+        bytes memory withdrawalCredentials = abi.encodePacked(bytes32(uint256(123)));
+        bytes memory signature = new bytes(96);
+        uint64 amountGwei = 32_000_000_000;
+        uint64 slot = 128;
+        bytes32 root = IBeaconProofs(address(router))
+            .merkleizePendingDeposit(pubKeyHash, withdrawalCredentials, amountGwei, signature, slot);
+        assertEq(root, legacy.merkleizePendingDeposit(pubKeyHash, withdrawalCredentials, amountGwei, signature, slot));
+        assertEq(root, gloas.merkleizePendingDeposit(pubKeyHash, withdrawalCredentials, amountGwei, signature, slot));
     }
 
-    function test_verifyValidator_fallsBackToGloasBeforeActivation() public {
-        vm.warp(999);
-
-        uint40 validatorIndex = 100;
-        bytes32 pubKeyHash = keccak256("pubkey");
-        bytes32 withdrawalCredentials = keccak256("withdrawalCredentials");
-        uint256 gindex = beaconProofs.gloasValidatorFieldGindex(validatorIndex, 0);
-        bytes memory proof = _makeProofForIndex(gindex, withdrawalCredentials);
-        bytes32 beaconRoot = _rootFromProof(proof, pubKeyHash, gindex);
-
-        IBeaconProofs(address(router))
-            .verifyValidator(beaconRoot, pubKeyHash, proof, validatorIndex, withdrawalCredentials);
+    function test_merkleizeSignature_matchesBothVerifiers() public view {
+        bytes memory signature = new bytes(96);
+        bytes32 root = IBeaconProofs(address(router)).merkleizeSignature(signature);
+        assertEq(root, legacy.merkleizeSignature(signature));
+        assertEq(root, gloas.merkleizeSignature(signature));
     }
 
-    function test_verifyValidator_usesGloasAfterActivation() public {
-        vm.warp(1_000);
-
-        uint40 validatorIndex = 100;
-        bytes32 pubKeyHash = keccak256("pubkey");
-        bytes32 withdrawalCredentials = keccak256("withdrawalCredentials");
-        uint256 gindex = beaconProofs.gloasValidatorFieldGindex(validatorIndex, 0);
-        bytes memory proof = _makeProofForIndex(gindex, withdrawalCredentials);
-        bytes32 beaconRoot = _rootFromProof(proof, pubKeyHash, gindex);
-
-        IBeaconProofs(address(router))
-            .verifyValidator(beaconRoot, pubKeyHash, proof, validatorIndex, withdrawalCredentials);
+    function test_constructor_RevertWhen_legacyVerifierHasNoCode() public {
+        vm.expectRevert("Invalid legacy proofs");
+        vm.deployCode(Beacon.FORK_ROUTER, abi.encode(address(0), address(gloas), ACTIVATION_TIMESTAMP, GENESIS));
     }
 
-    function test_verifyValidator_fallsBackToLegacyAfterActivation() public {
-        vm.warp(1_000);
-
-        uint40 validatorIndex = 100;
-        bytes32 pubKeyHash = keccak256("pubkey");
-        bytes32 withdrawalCredentials = keccak256("withdrawalCredentials");
-        uint256 gindex = _legacyValidatorFieldGindex(validatorIndex, 0);
-        bytes memory proof = _makeProofForIndex(gindex, withdrawalCredentials);
-        bytes32 beaconRoot = _rootFromProof(proof, pubKeyHash, gindex);
-
-        IBeaconProofs(address(router))
-            .verifyValidator(beaconRoot, pubKeyHash, proof, validatorIndex, withdrawalCredentials);
+    function test_constructor_RevertWhen_gloasVerifierHasNoCode() public {
+        vm.expectRevert("Invalid gloas proofs");
+        vm.deployCode(Beacon.FORK_ROUTER, abi.encode(address(legacy), address(0), ACTIVATION_TIMESTAMP, GENESIS));
     }
 
-    function test_verifyValidatorBalance_returnsFallbackResult() public {
-        vm.warp(1_000);
-
-        uint40 validatorIndex = 401;
-        uint64 balance = 42_000_000_000;
-        bytes32 balanceLeaf = bytes32(uint256(_reverseBytes64(balance)) << 128);
-        uint256 gindex = beaconProofs.gloasProgressiveListElementGindex(validatorIndex / 4);
-        bytes memory proof = _makeProofForIndex(gindex, keccak256("firstWitness"));
-        bytes32 balancesRoot = _rootFromProof(proof, balanceLeaf, gindex);
-
-        uint256 balanceGwei =
-            IBeaconProofs(address(router)).verifyValidatorBalance(balancesRoot, balanceLeaf, proof, validatorIndex);
-
-        assertEq(balanceGwei, balance);
+    function test_constructor_RevertWhen_activationNotAtSlotBoundary() public {
+        vm.expectRevert("Invalid activation timestamp");
+        vm.deployCode(
+            Beacon.FORK_ROUTER, abi.encode(address(legacy), address(gloas), ACTIVATION_TIMESTAMP + 1, GENESIS)
+        );
     }
 
-    function test_verifyValidator_revertsWhenBothVerifiersReject() public {
-        bytes memory proof = _makeProof(1696);
-        bytes32 withdrawalCredentials;
-        assembly {
-            withdrawalCredentials := mload(add(proof, 32))
-        }
-
-        vm.expectRevert("Invalid validator proof");
-        IBeaconProofs(address(router))
-            .verifyValidator(keccak256("root"), keccak256("pubkey"), proof, 0, withdrawalCredentials);
-    }
-
-    function _legacyValidatorFieldGindex(uint40 validatorIndex, uint256 fieldIndex) internal view returns (uint256) {
-        uint256 validatorGindex = beaconProofs.concatGenIndices(715, 41, validatorIndex);
-        return beaconProofs.concatGenIndices(validatorGindex, 3, fieldIndex);
-    }
-
-    function _reverseBytes64(uint64 v) internal pure returns (uint64) {
-        return (v >> 56) | ((0x00FF000000000000 & v) >> 40) | ((0x0000FF0000000000 & v) >> 24)
-            | ((0x000000FF00000000 & v) >> 8) | ((0x00000000FF000000 & v) << 8) | ((0x0000000000FF0000 & v) << 24)
-            | ((0x000000000000FF00 & v) << 40) | ((0x00000000000000FF & v) << 56);
+    function test_constructor_RevertWhen_missingActivation() public {
+        vm.expectRevert("Invalid activation timestamp");
+        vm.deployCode(Beacon.FORK_ROUTER, abi.encode(address(legacy), address(gloas), uint256(0), GENESIS));
     }
 }

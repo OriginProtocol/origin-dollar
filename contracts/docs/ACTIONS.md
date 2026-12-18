@@ -50,7 +50,10 @@ Cron times are UTC. Enable state and operational caveats (e.g. "do not enable",
 `verifyBalances` and `verifyDeposits` auto-detect the beacon SSZ fork from the
 beacon node response. Operators can pass `beaconFork=legacy` or
 `beaconFork=gloas` for dry-runs and incident response during the Glamsterdam
-transition.
+transition. The strategy selects the verifier from the existing execution block
+timestamp. For one epoch after activation, verification is suspended before
+switching exclusively to Gloas. If a pre-Gloas parent persists beyond the
+delay, its Gloas proofs fail and a newer snapshot or proof slot is needed.
 
 ## Cross-chain
 
@@ -437,3 +440,9 @@ schedule stays disabled until then.
 ### Fresh Hoodi governance
 
 `claimHoodiGovernance` is a manual Hoodi-only bootstrap action. It claims governance of the freshly deployed OETH token, vault and vanilla staking strategy after checking that strategist and validator registrator are the executing signer. Hoodi signing requires `HOODI_KMS_RELAYER_ID`; it never falls back to the production KMS key. See `scripts/deploy/hoodi.md` for deployment and funding prerequisites. This change adds no automatic schedules.
+
+`upgradeHoodiBeaconProofRouter` is a manual Hoodi-only action for the existing
+fresh staking strategy. After the bootstrap deployer records a new
+implementation and router, the action validates the recorded addresses,
+configured verifiers and activation timestamp before upgrading the proxy as
+the Hoodi governor. It is safe to retry after a successful upgrade.
