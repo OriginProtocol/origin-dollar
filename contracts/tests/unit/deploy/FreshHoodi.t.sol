@@ -19,6 +19,7 @@ contract FreshHoodiDeploymentTest is Test {
         vm.warp(1_800_000_000);
         vm.setEnv("DEPLOYER_ADDRESS", vm.toString(address(0xA11CE)));
         vm.setEnv("HOODI_RELAYER_ADDRESS", vm.toString(address(0xCAFE)));
+        vm.setEnv("HOODI_GLAMSTERDAM_TIMESTAMP", "1797361944");
         vm.etch(WETH, vm.getDeployedCode("MockWETH.sol:MockWETH"));
         vm.etch(DEPOSIT, hex"00");
         address registry = address(uint160(uint256(keccak256("Resolver"))));
