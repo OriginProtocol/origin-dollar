@@ -79,6 +79,57 @@ contract Unit_Concrete_CompoundingStakingStrategy_ForkAwareStrategyBalances_Test
         _deployStrategy(address(0));
     }
 
+    function test_snapBalances_RevertWhen_previousExecutionSlotMissing() public {
+        uint64 slot = ACTIVATION_SLOT + 32;
+        uint64 timestamp = BEACON_GENESIS_TIMESTAMP + SLOT_DURATION * slot;
+        vm.warp(timestamp);
+
+        // The parent beacon block exists but there is no canonical execution
+        // payload in its slot. Its validator withdrawal has not reached the EL.
+        (bytes32 parentRoot,) = _snapshotProofs(slot - 1, true);
+        mockBeaconRootsContract.setBeaconRoot(timestamp, parentRoot);
+        vm.mockCallRevert(address(mockBeaconRootsContract), abi.encode(timestamp - SLOT_DURATION), bytes(""));
+        vm.expectRevert("Invalid beacon timestamp");
+        compoundingStakingStrategy.snapBalances();
+
+        (, uint64 snappedTimestamp,) = compoundingStakingStrategy.snappedBalance();
+        assertEq(snappedTimestamp, 0, "Rejected snapshot must not start the cooldown");
+
+        // The execution payload in slot N credits the previously outstanding
+        // withdrawal after transactions. Slot N+1 can include it in the snapshot.
+        vm.deal(address(compoundingStakingStrategy), 2 ether);
+        vm.warp(timestamp + SLOT_DURATION);
+        (bytes32 nextParentRoot, BalanceProofs memory proofs) = _snapshotProofs(slot, true);
+        mockBeaconRootsContract.setBeaconRoot(block.timestamp, nextParentRoot);
+        _snapBalances();
+        compoundingStakingStrategy.verifyBalances(proofs, _emptyPendingDepositProofs(0));
+
+        assertEq(
+            compoundingStakingStrategy.lastVerifiedEthBalance(), uint256(VALIDATOR_BALANCE_GWEI) * 1 gwei + 2 ether
+        );
+        assertEq(compoundingStakingStrategy.lastVerifiedBalanceTimestamp(), block.timestamp);
+    }
+
+    function test_verifyBalances_RevertWhen_preUpgradeSnapshotFollowedMissingExecutionSlot() public {
+        uint64 slot = ACTIVATION_SLOT + 32;
+        uint64 timestamp = BEACON_GENESIS_TIMESTAMP + SLOT_DURATION * slot;
+        vm.warp(timestamp);
+        (bytes32 parentRoot, BalanceProofs memory proofs) = _snapshotProofs(slot - 1, true);
+        mockBeaconRootsContract.setBeaconRoot(timestamp, parentRoot);
+        _snapBalances();
+
+        // Simulate a stored snapshot taken by the previous implementation.
+        // Its proof is valid but the preceding execution block was absent.
+        vm.mockCallRevert(address(mockBeaconRootsContract), abi.encode(timestamp - SLOT_DURATION), bytes(""));
+        vm.warp(timestamp + SLOT_DURATION);
+        uint256 previousBalance = compoundingStakingStrategy.lastVerifiedEthBalance();
+        uint64 previousTimestamp = compoundingStakingStrategy.lastVerifiedBalanceTimestamp();
+        vm.expectRevert("Invalid beacon timestamp");
+        compoundingStakingStrategy.verifyBalances(proofs, _emptyPendingDepositProofs(0));
+        assertEq(compoundingStakingStrategy.lastVerifiedEthBalance(), previousBalance);
+        assertEq(compoundingStakingStrategy.lastVerifiedBalanceTimestamp(), previousTimestamp);
+    }
+
     function test_verifyBalances_RevertWhen_mixedProofFormats() public {
         (bytes32 blockRoot, BalanceProofs memory balanceProofs) = _snapshotProofs(ACTIVATION_SLOT - 1, false);
 
@@ -103,6 +154,11 @@ contract Unit_Concrete_CompoundingStakingStrategy_ForkAwareStrategyBalances_Test
         // after activation to ensure the current timestamp cannot change its fork.
         vm.warp(BEACON_GENESIS_TIMESTAMP + 12 * ACTIVATION_SLOT);
         mockBeaconRootsContract.setBeaconRoot(block.timestamp, blockRoot);
+        // The activation block still anchors a legacy parent. Its snapshot
+        // and proofs remain valid even if the preceding slot was missed.
+        vm.mockCallRevert(
+            address(mockBeaconRootsContract), abi.encode(uint64(block.timestamp) - SLOT_DURATION), bytes("")
+        );
         uint64 timestamp = _snapBalances();
         vm.warp(block.timestamp + 12);
         uint256 previousBalance = compoundingStakingStrategy.lastVerifiedEthBalance();

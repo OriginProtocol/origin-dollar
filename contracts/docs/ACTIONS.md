@@ -63,6 +63,10 @@ For older deposits, the child block can be authenticated through historical
 block roots or historical summaries. Dry-runs print the slot proof without
 submitting a transaction.
 
+Gloas balance snapshots require a canonical execution block in the immediately
+preceding slot to ensure beacon withdrawals have already reached the strategy.
+If the preceding execution slot was missed, retry the snapshot in a later slot.
+
 ## Cross-chain
 
 | Action                            | Network  | Cron                    | Description                                                                                          |

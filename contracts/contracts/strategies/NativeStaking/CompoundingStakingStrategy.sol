@@ -964,9 +964,10 @@ contract CompoundingStakingStrategy is
     /// chain states:
     ///  - ETH balance of the contract is recorded on block X -> and corresponding slot Y
     ///  - beacon chain block root is recorded of block X - 1 -> and corresponding slot Y - 1
-    ///    given there were no missed slots. It could also be Y - 2, Y - 3 depending on how
-    ///    many slots have not managed to propose a block. For the sake of simplicity this slot
-    ///    will be referred to as Y - 1 as it makes no difference in the argument
+    ///    given there were no missed slots. For legacy blocks this could be Y - 2, Y - 3
+    ///    depending on how many slots have not managed to propose a block.
+    ///    Gloas snapshots require an execution block in slot Y - 1 because a missing
+    ///    execution payload can delay the payment of withdrawals already deducted on the beacon chain.
     ///
     /// Given these 2 separate chain states it is paramount that verify balances can not experience
     /// miss-counting ETH or much more dangerous double counting of the ETH.
@@ -1046,6 +1047,7 @@ contract CompoundingStakingStrategy is
             "Snap too soon"
         );
 
+        _requirePreviousExecutionBlock(currentTimestamp);
         bytes32 blockRoot = BeaconRoots.parentBlockRoot(currentTimestamp);
         // Get the current ETH balance
         uint256 ethBalance = address(this).balance;
@@ -1058,6 +1060,16 @@ contract CompoundingStakingStrategy is
         });
 
         emit BalancesSnapped(blockRoot, ethBalance);
+    }
+
+    /// @dev Gloas can deduct withdrawals on the beacon chain before their execution-layer
+    /// payment. A canonical execution block in the preceding slot guarantees the parent
+    /// beacon block's withdrawals were credited before the snapshot transaction.
+    /// The EIP-4788 lookup reverts when that slot had no execution block.
+    function _requirePreviousExecutionBlock(uint64 timestamp) internal view {
+        if (timestamp > GLAMSTERDAM_ACTIVATION_TIMESTAMP) {
+            BeaconRoots.parentBlockRoot(timestamp - SLOT_DURATION);
+        }
     }
 
     // A struct is used to avoid stack too deep errors
@@ -1106,6 +1118,8 @@ contract CompoundingStakingStrategy is
         Balances memory balancesMem = snappedBalance;
         // Check the balances are the latest
         require(balancesMem.timestamp > 0, "No snapped balances");
+        // Recheck the preceding slot for snapshots taken before this implementation was deployed.
+        _requirePreviousExecutionBlock(balancesMem.timestamp);
         // Use the same verifier for all proofs against the snapped root.
         IBeaconProofs beaconProofs = IBeaconProofsForkRouter(BEACON_PROOFS)
             .verifierForTimestamp(balancesMem.timestamp);
