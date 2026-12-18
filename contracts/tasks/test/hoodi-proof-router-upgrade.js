@@ -21,7 +21,12 @@ function loadAction() {
     implementation: async () => activeImplementation,
     BEACON_PROOFS: async () => activeRouter,
     connect: () => strategy,
-    upgradeTo: async (implementation) => {
+    upgradeToAndCall: async (implementation, data) => {
+      expect(data).to.equal(
+        require("ethers")
+          .ethers.utils.id("assertNoPendingDeposits()")
+          .slice(0, 10)
+      );
       upgrades.push(implementation);
       activeImplementation = implementation;
       activeRouter = "router";
@@ -63,8 +68,7 @@ function loadAction() {
   vm.runInNewContext(js, {
     exports: {},
     require: (name) => {
-      if (name === "ethers")
-        return { ethers: { constants: { AddressZero: ZERO } } };
+      if (name === "ethers") return require("ethers");
       if (name === "../lib/action")
         return {
           action: (a) => {

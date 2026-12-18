@@ -24,7 +24,7 @@ contract $002_FixBeaconProofForkRouter is AbstractDeployScript("002_FixBeaconPro
         // A fresh deployment using the repaired router does not need this upgrade.
         BeaconProofsForkRouter router = BeaconProofsForkRouter(strategy.BEACON_PROOFS());
         // The old router and strategy may already have been upgraded for ORGN5-01.
-        try strategy.getPendingDepositRoot(bytes32(0)) returns (bytes32) {}
+        try strategy.canonicalPendingDepositRoots(bytes32(0)) returns (bytes32) {}
         catch {
             return false;
         }
@@ -45,6 +45,7 @@ contract $002_FixBeaconProofForkRouter is AbstractDeployScript("002_FixBeaconPro
 
         // Hoodi governance is held directly by the relayer after the handoff.
         require(strategy.governor() == vm.envAddress("HOODI_RELAYER_ADDRESS"), "Claim Hoodi governance first");
+        require(strategy.depositListLength() == 0 && !strategy.firstDeposit(), "Pending deposits");
         require(strategy.BEACON_PROOFS() == resolver.resolve("BEACON_PROOFS_ROUTER"), "Unexpected router");
         require(
             strategy.vaultAddress() == vault && strategy.platformAddress() == address(0), "Unexpected strategy config"
@@ -63,7 +64,14 @@ contract $002_FixBeaconProofForkRouter is AbstractDeployScript("002_FixBeaconPro
         );
         // The bootstrap deployer and the KMS-backed governor are separate.
         // Publish the upgrade calldata for the manual Hoodi relayer action.
-        Logger.logCalldata(log, proxy, abi.encodeCall(Proxy.upgradeTo, (address(implementation))));
+        Logger.logCalldata(
+            log,
+            proxy,
+            abi.encodeCall(
+                Proxy.upgradeToAndCall,
+                (address(implementation), abi.encodeCall(CompoundingStakingStrategy.assertNoPendingDeposits, ()))
+            )
+        );
 
         _recordDeployment("BEACON_PROOFS_GLOAS", address(gloas), type(BeaconProofsGloas).name);
         _recordDeployment("BEACON_PROOFS_ROUTER", address(router), type(BeaconProofsForkRouter).name);
@@ -81,7 +89,9 @@ contract $002_FixBeaconProofForkRouter is AbstractDeployScript("002_FixBeaconPro
         require(strategyProxy.governor() == relayer, "Claim Hoodi governance first");
         if (strategyProxy.implementation() != implementation) {
             vm.prank(relayer);
-            strategyProxy.upgradeTo(implementation);
+            strategyProxy.upgradeToAndCall(
+                implementation, abi.encodeCall(CompoundingStakingStrategy.assertNoPendingDeposits, ())
+            );
         }
         require(strategyProxy.implementation() == implementation, "Wrong implementation");
         require(CompoundingStakingStrategy(payable(proxy)).BEACON_PROOFS() == address(router), "Wrong router");

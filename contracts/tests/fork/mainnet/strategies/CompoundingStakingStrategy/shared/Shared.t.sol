@@ -98,7 +98,9 @@ abstract contract Fork_CompoundingStakingStrategy_Shared_Test is BaseFork {
         );
 
         vm.prank(Mainnet.Timelock);
-        strategyProxy.upgradeTo(implementation);
+        strategyProxy.upgradeToAndCall(
+            implementation, abi.encodeCall(ICompoundingStakingStrategy.assertNoPendingDeposits, ())
+        );
     }
 
     function _loadContracts() internal {
@@ -151,6 +153,8 @@ abstract contract Fork_CompoundingStakingStrategy_Shared_Test is BaseFork {
     }
 
     function _stakeValidator() internal {
+        uint256 activation = vm.envOr("MAINNET_GLAMSTERDAM_TIMESTAMP", uint256(1_800_974_423));
+        if (block.timestamp < activation) vm.warp(activation);
         bytes32 pubKeyHash = sha256(abi.encodePacked(TEST_VALIDATOR_PUBKEY, bytes16(0)));
         (CompoundingValidatorState stateBefore,) = strategy.validator(pubKeyHash);
         assertEq(

@@ -132,6 +132,8 @@ interface ICompoundingStakingStrategy {
 
     function setRegistrator(address _address) external;
 
+    function assertNoPendingDeposits() external view;
+
     function pause() external;
 
     function paused() external view returns (bool);
@@ -159,7 +161,7 @@ interface ICompoundingStakingStrategy {
         bytes calldata validatorFieldsProof
     ) external;
 
-    function getPendingDepositRoot(bytes32 depositId)
+    function canonicalPendingDepositRoots(bytes32 depositId)
         external
         view
         returns (bytes32);
@@ -206,8 +208,8 @@ interface ICompoundingStakingStrategy {
             bytes32 pubKeyHash,
             uint64 depositAmount,
             uint64 depositSlot,
-            bool isVerified,
-            uint40 validatorIndex
+            uint32 depositIndex,
+            uint8 status
         );
 
     function snappedBalance()

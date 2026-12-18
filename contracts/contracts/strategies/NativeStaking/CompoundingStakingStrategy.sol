@@ -61,8 +61,8 @@ abstract contract CompoundingValidatorStorage is Governable, Pausable {
     /// @notice The timestamp of the Beacon chain genesis.
     /// @dev this is different on Testnets like Hoodi so is set at deployment time.
     uint64 internal immutable BEACON_GENESIS_TIMESTAMP;
-    /// @dev First Gloas execution slot. Deposits at or after this slot require a child slot proof.
-    uint256 internal immutable GLOAS_ACTIVATION_SLOT;
+    /// @dev Unix timestamp of the first Gloas slot. Staking starts at activation.
+    uint256 internal immutable GLAMSTERDAM_ACTIVATION_TIMESTAMP;
 
     /// @notice Address of the registrator - allowed to register, withdraw, exit and remove validators
     address public validatorRegistrator;
@@ -174,8 +174,8 @@ abstract contract CompoundingValidatorStorage is Governable, Pausable {
     /// @notice Timestamp of the last balance snapshot successfully verified against beacon chain data.
     uint64 public lastVerifiedBalanceTimestamp;
 
-    /// @dev Canonical pending deposit roots for Gloas deposits whose child slot has been proven.
-    mapping(bytes32 => bytes32) internal canonicalPendingDepositRoots;
+    /// @notice Canonical pending deposit root by deposit ID. Zero until the child slot has been proven.
+    mapping(bytes32 => bytes32) public canonicalPendingDepositRoots;
 
     // For future use
     uint256[38] private __gap;
@@ -211,10 +211,9 @@ abstract contract CompoundingValidatorStorage is Governable, Pausable {
         );
         BEACON_PROOFS = _beaconProofs;
         BEACON_GENESIS_TIMESTAMP = _beaconGenesisTimestamp;
-        GLOAS_ACTIVATION_SLOT =
-            (IBeaconProofsForkRouter(_beaconProofs)
-                .GLAMSTERDAM_ACTIVATION_TIMESTAMP() - _beaconGenesisTimestamp) /
-            SLOT_DURATION;
+        GLAMSTERDAM_ACTIVATION_TIMESTAMP = IBeaconProofsForkRouter(
+            _beaconProofs
+        ).GLAMSTERDAM_ACTIVATION_TIMESTAMP();
 
         require(
             block.timestamp > _beaconGenesisTimestamp,
@@ -361,6 +360,12 @@ contract CompoundingStakingStrategy is
         emit FirstDepositReset();
     }
 
+    /// @notice Ensures the strategy has no unprocessed deposits or unverified first deposit.
+    /// @dev Called atomically with the Gloas implementation upgrade.
+    function assertNoPendingDeposits() external view {
+        require(depositList.length == 0 && !firstDeposit, "Pending deposits");
+    }
+
     function pause() external onlyRegistratorOrGovernor {
         _pause();
     }
@@ -398,6 +403,10 @@ contract CompoundingStakingStrategy is
         ValidatorStakeData calldata validatorStakeData,
         uint64 depositAmountGwei
     ) external onlyRegistrator whenNotPaused {
+        require(
+            block.timestamp >= GLAMSTERDAM_ACTIVATION_TIMESTAMP,
+            "Gloas not active"
+        );
         uint256 depositAmountWei = uint256(depositAmountGwei) * 1 gwei;
         // Check there is enough WETH from the deposits sitting in this strategy contract
         // There could be ETH from withdrawals but we'll ignore that. If it's really needed
@@ -620,6 +629,12 @@ contract CompoundingStakingStrategy is
             "Validator not staked"
         );
 
+        // All newly staked validators use Gloas proofs.
+        require(
+            nextBlockTimestamp > GLAMSTERDAM_ACTIVATION_TIMESTAMP,
+            "Legacy validator proof"
+        );
+
         // Get the beacon block root of the slot we are verifying the validator in.
         // The parent beacon block root of the next block is the beacon block root of the slot we are verifying.
         bytes32 blockRoot = BeaconRoots.parentBlockRoot(nextBlockTimestamp);
@@ -696,18 +711,6 @@ contract CompoundingStakingStrategy is
         bytes withdrawableEpochProof;
     }
 
-    /// @notice Returns the root used to prove a pending deposit on the beacon chain.
-    /// @param depositId The original strategy deposit ID.
-    /// @return The canonical pending deposit root, or zero if its Gloas child slot is unverified.
-    function getPendingDepositRoot(bytes32 depositId)
-        public
-        view
-        returns (bytes32)
-    {
-        if (deposits[depositId].slot < GLOAS_ACTIVATION_SLOT) return depositId;
-        return canonicalPendingDepositRoots[depositId];
-    }
-
     /// @notice Authenticates the Gloas child slot where a deposit request was applied.
     /// @param depositId The original strategy deposit ID (computed using its execution slot).
     /// @param timestamp Execution timestamp authenticating the child or a later beacon block.
@@ -722,7 +725,6 @@ contract CompoundingStakingStrategy is
             depositData.status == DepositStatus.PENDING,
             "Deposit not pending"
         );
-        require(depositData.slot >= GLOAS_ACTIVATION_SLOT, "Legacy deposit");
         require(
             canonicalPendingDepositRoots[depositId] == bytes32(0),
             "Deposit slot verified"
@@ -798,7 +800,7 @@ contract CompoundingStakingStrategy is
             "Deposit not pending"
         );
         require(
-            getPendingDepositRoot(pendingDepositRoot) != bytes32(0),
+            canonicalPendingDepositRoots[pendingDepositRoot] != bytes32(0),
             "Deposit slot unverified"
         );
         require(firstPendingDeposit.slot != 0, "Zero 1st pending deposit slot");
@@ -1243,7 +1245,7 @@ contract CompoundingStakingStrategy is
             // For each staking strategy's deposit.
             for (uint256 i = 0; i < depositsCount; ++i) {
                 bytes32 depositId = depositList[i];
-                bytes32 canonicalRoot = getPendingDepositRoot(depositId);
+                bytes32 canonicalRoot = canonicalPendingDepositRoots[depositId];
                 require(canonicalRoot != bytes32(0), "Deposit slot unverified");
 
                 // Verify the strategy's deposit is still pending on the beacon chain.

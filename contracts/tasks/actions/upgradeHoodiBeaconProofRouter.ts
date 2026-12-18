@@ -15,7 +15,7 @@ const proxyAbi = [
   ...strategyAbi,
   "function governor() view returns (address)",
   "function implementation() view returns (address)",
-  "function upgradeTo(address implementation)",
+  "function upgradeToAndCall(address implementation, bytes data)",
 ];
 const routerAbi = [
   "function GLAMSTERDAM_ACTIVATION_TIMESTAMP() view returns (uint256)",
@@ -84,7 +84,10 @@ action({
     ) {
       const tx = await strategy
         .connect(signer)
-        .upgradeTo(implementation.address);
+        .upgradeToAndCall(
+          implementation.address,
+          ethers.utils.id("assertNoPendingDeposits()").slice(0, 10)
+        );
       await logTxDetails(tx, "upgradeHoodiBeaconProofRouter");
     }
 

@@ -50,9 +50,11 @@ Cron times are UTC. Enable state and operational caveats (e.g. "do not enable",
 `verifyBalances` and `verifyDeposits` auto-detect the beacon SSZ fork from the
 beacon node response. Operators can pass `beaconFork=legacy` or
 `beaconFork=gloas` for dry-runs and incident response during the Glamsterdam
-transition. The strategy selects the verifier from the existing execution block
-timestamp. For one epoch after activation, verification is suspended before
-switching exclusively to Gloas. If a pre-Gloas parent persists beyond the
+transition. Balance verification selects the verifier from the existing execution block
+timestamp. The upgrade requires an empty strategy deposit queue, and new stakes
+are available from Gloas activation. Validator and deposit verification use Gloas
+proofs. For one epoch after activation, verification is suspended before switching
+exclusively to Gloas. If a pre-Gloas parent persists beyond the
 delay, its Gloas proofs fail and a newer snapshot or proof slot is needed.
 For Gloas deposits, both tasks first authenticate the child of the beacon block
 that contained the deposit transaction and store the canonical pending deposit
@@ -451,4 +453,5 @@ schedule stays disabled until then.
 fresh staking strategy. After the bootstrap deployer records a new
 implementation and router, the action validates the recorded addresses,
 configured verifiers and activation timestamp before upgrading the proxy as
-the Hoodi governor. It is safe to retry after a successful upgrade.
+the Hoodi governor. The upgrade checks that no deposits remain pending. It is
+safe to retry after a successful upgrade.

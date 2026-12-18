@@ -324,16 +324,34 @@ async function verifyValidator({
   }
 }
 
+async function getPendingDeposits(strategy, blockTag = "latest") {
+  const depositCount = await strategy.depositListLength({ blockTag });
+  const deposits = [];
+
+  for (let i = 0; i < Number(depositCount); i++) {
+    const pendingDepositRoot = await strategy.depositList(i, { blockTag });
+    const deposit = await strategy.deposits(pendingDepositRoot, { blockTag });
+    deposits.push({
+      pendingDepositRoot,
+      pubKeyHash: deposit.pubKeyHash,
+      amountGwei: deposit.amountGwei,
+      slot: deposit.slot,
+    });
+  }
+
+  return deposits;
+}
+
 // Legacy deployments have no canonical-root getter. Preserve their deposit IDs.
 async function readPendingDepositRoot(
   strategy,
   depositId,
   blockTag = "latest"
 ) {
-  if (!strategy.interface.functions["getPendingDepositRoot(bytes32)"])
+  if (!strategy.interface.functions["canonicalPendingDepositRoots(bytes32)"])
     return depositId;
   try {
-    return await strategy.getPendingDepositRoot(depositId, { blockTag });
+    return await strategy.canonicalPendingDepositRoots(depositId, { blockTag });
   } catch (error) {
     if (error.code !== "CALL_EXCEPTION" || error.data !== "0x") throw error;
     return depositId;
@@ -424,7 +442,7 @@ async function resolvePendingDeposits({
             .verifyDepositSlot(depositId, timestamp, proof),
           "verifyDepositSlot"
         );
-        canonicalRoot = await strategy.getPendingDepositRoot(depositId);
+        canonicalRoot = await strategy.canonicalPendingDepositRoots(depositId);
         if (canonicalRoot !== expectedRoot)
           throw new Error("Unexpected canonical deposit root");
       }
@@ -493,13 +511,9 @@ async function verifyDeposits({ dryrun, signer, beaconFork }) {
     "CompoundingStakingStrategyProxy",
     "CompoundingStakingStrategy"
   );
-  const stakingStrategyView = await resolveContract(
-    "CompoundingStakingStrategyView"
-  );
-
   const pendingDeposits = await resolvePendingDeposits({
     strategy: stakingStrategy,
-    deposits: await stakingStrategyView.getPendingDeposits(),
+    deposits: await getPendingDeposits(stakingStrategy),
     signer,
     dryrun,
     beaconFork,
@@ -831,7 +845,7 @@ async function verifyBalances({
       ? await strategyView.getPendingDeposits()
       : await resolvePendingDeposits({
           strategy,
-          deposits: await strategyView.getPendingDeposits(),
+          deposits: await getPendingDeposits(strategy),
           signer,
           dryrun,
           beaconFork,
@@ -1339,4 +1353,5 @@ module.exports = {
   verifyDeposits,
   verifyBalances,
   readPendingDepositRoot,
+  getPendingDeposits,
 };

@@ -40,6 +40,7 @@ contract $016_GlamsterdamStakingProofs is AbstractDeployScript("016_GlamsterdamS
         address legacy = strategy.BEACON_PROOFS();
         require(legacy == Mainnet.BeaconProofs && legacy.code.length != 0, "Unexpected legacy verifier");
         require(strategy.governor() == Mainnet.Timelock, "Unexpected strategy governor");
+        require(strategy.depositListLength() == 0 && !strategy.firstDeposit(), "Pending deposits");
         require(
             strategy.vaultAddress() == vault && strategy.platformAddress() == address(0), "Unexpected strategy config"
         );
@@ -65,13 +66,16 @@ contract $016_GlamsterdamStakingProofs is AbstractDeployScript("016_GlamsterdamS
     function _buildGovernanceProposal() internal override {
         govProposal.setDescription(
             "Upgrade the OETH compounding staking strategy to verify Glamsterdam beacon proofs\n\n"
-            "The new implementation selects a single verifier using the execution block timestamp and a one-epoch transition delay. "
-            "The proposal upgrades the existing proxy in place and does not reinitialize the strategy."
+            "The upgrade requires an empty strategy deposit queue and staking resumes at Gloas activation. "
+            "Balance proofs remain fork-aware and new validator and deposit proofs use the Gloas format."
         );
         govProposal.action(
             resolver.resolve("COMPOUNDING_STAKING_STRATEGY_PROXY"),
-            "upgradeTo(address)",
-            abi.encode(resolver.resolve("COMPOUNDING_STAKING_STRATEGY_IMPL"))
+            "upgradeToAndCall(address,bytes)",
+            abi.encode(
+                resolver.resolve("COMPOUNDING_STAKING_STRATEGY_IMPL"),
+                abi.encodeCall(CompoundingStakingStrategy.assertNoPendingDeposits, ())
+            )
         );
     }
 
@@ -90,5 +94,6 @@ contract $016_GlamsterdamStakingProofs is AbstractDeployScript("016_GlamsterdamS
         require(router.GLAMSTERDAM_ACTIVATION_TIMESTAMP() == _activationTimestamp(), "Unexpected fork timestamp");
         require(strategy.vaultAddress() == resolver.resolve("OETH_VAULT_PROXY"), "Unexpected strategy vault");
         require(strategy.governor() == Mainnet.Timelock, "Unexpected strategy governor");
+        require(strategy.depositListLength() == 0 && !strategy.firstDeposit(), "Pending deposits");
     }
 }

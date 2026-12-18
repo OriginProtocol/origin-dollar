@@ -5,7 +5,7 @@ const { formatUnits, parseUnits } = require("ethers/lib/utils");
 const { BigNumber } = require("ethers");
 
 const { getBlock } = require("../tasks/block");
-const { readPendingDepositRoot } = require("./beacon");
+const { readPendingDepositRoot, getPendingDeposits } = require("./beacon");
 const { ZERO_BYTES32 } = require("../utils/constants");
 const {
   calcDepositRoot,
@@ -63,24 +63,6 @@ const getVerifiedValidators = async (strategy, blockTag = "latest") => {
   }
 
   return validators;
-};
-
-const getPendingDeposits = async (strategy, blockTag = "latest") => {
-  const depositCount = await strategy.depositListLength({ blockTag });
-  const deposits = [];
-
-  for (let i = 0; i < toNumber(depositCount); i++) {
-    const pendingDepositRoot = await strategy.depositList(i, { blockTag });
-    const deposit = await strategy.deposits(pendingDepositRoot, { blockTag });
-    deposits.push({
-      pendingDepositRoot,
-      pubKeyHash: deposit.pubKeyHash,
-      amountGwei: deposit.amountGwei,
-      slot: deposit.slot,
-    });
-  }
-
-  return deposits;
 };
 
 async function snapBalances() {

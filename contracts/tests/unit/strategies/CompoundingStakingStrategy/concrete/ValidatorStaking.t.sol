@@ -210,6 +210,7 @@ contract Unit_Concrete_CompoundingStakingStrategy_ValidatorStaking_Test is Unit_
 
         vm.prank(governor);
         compoundingStakingStrategy.stakeEth(stakeData, uint64(1 ether / 1 gwei));
+        _confirmLastMockDeposit();
 
         bytes32 pubKeyHash = _hashPubKey(testValidators[0].publicKey);
 
@@ -249,6 +250,7 @@ contract Unit_Concrete_CompoundingStakingStrategy_ValidatorStaking_Test is Unit_
 
         vm.prank(governor);
         compoundingStakingStrategy.stakeEth(topUpStakeData, uint64(31 ether / 1 gwei));
+        _confirmLastMockDeposit();
 
         // 9. Verify depositListLength == 1 (new pending deposit)
         assertEq(compoundingStakingStrategy.depositListLength(), 1, "depositListLength should be 1 after top-up");

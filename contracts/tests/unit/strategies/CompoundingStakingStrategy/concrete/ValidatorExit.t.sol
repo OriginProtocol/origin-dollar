@@ -211,6 +211,7 @@ contract Unit_Concrete_CompoundingStakingStrategy_ValidatorExit_Test is Unit_Com
 
         vm.prank(governor);
         compoundingStakingStrategy.stakeEth(stakeData, uint64(amount / 1 gwei));
+        _confirmLastMockDeposit();
     }
 
     // ----------------
