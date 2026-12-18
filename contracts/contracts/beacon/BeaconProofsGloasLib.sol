@@ -280,7 +280,7 @@ library BeaconProofsGloasLib {
     /// @notice Verifies a packed balance chunk and returns the selected validator's balance.
     /// @dev The chunk index is validatorIndex / 4; validatorIndex % 4 selects a little-endian
     /// uint64 within the chunk. Proof depth depends on the chunk's progressive index.
-    /// The caller must authenticate the Gloas list root; this does not check the list length.
+    /// The caller must authenticate the Gloas list root. The validator index must be below the authenticated list length.
     /// @param balancesContainerRoot The nonzero Gloas balances progressive-list root.
     /// @param validatorBalanceLeaf The 32-byte chunk containing up to four packed balances.
     /// @param proof Concatenated 32-byte sibling hashes from the chunk to the list root.
@@ -312,6 +312,12 @@ library BeaconProofsGloasLib {
                 }),
             "Invalid balance proof"
         );
+
+        // The final sibling is the authenticated list length in little-endian SSZ.
+        uint64 listLength = Endian.fromLittleEndianUint64(
+            bytes32(proof[proof.length - 32:])
+        );
+        require(validatorIndex < listLength, "Invalid validator index");
     }
 
     /// @notice Verifies the pending-deposits list root against a beacon block root.
@@ -340,7 +346,7 @@ library BeaconProofsGloasLib {
 
     /// @notice Verifies a pending deposit root within a Gloas pending-deposits list.
     /// @dev Proof depth depends on the deposit's progressive list index. The caller must
-    /// authenticate the list root; this function does not check the list length or deposit fields.
+    /// authenticate the list root. The deposit index must be below the authenticated list length.
     /// @param pendingDepositsContainerRoot The nonzero Gloas pending-deposits progressive-list root.
     /// @param pendingDepositRoot The SSZ hash-tree-root of the pending deposit.
     /// @param proof Concatenated 32-byte sibling hashes from the deposit root to the list root.
@@ -367,6 +373,12 @@ library BeaconProofsGloasLib {
                 }),
             "Invalid deposit proof"
         );
+
+        // The final sibling is the authenticated list length in little-endian SSZ.
+        uint64 listLength = Endian.fromLittleEndianUint64(
+            bytes32(proof[proof.length - 32:])
+        );
+        require(pendingDepositIndex < listLength, "Invalid deposit index");
     }
 
     /// @notice Verifies an empty pending-deposits queue or the first pending deposit's slot.

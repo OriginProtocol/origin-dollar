@@ -43,12 +43,37 @@ contract Unit_Concrete_BeaconProofsLib_GloasProofVerification_Test is Unit_Beaco
         uint64 balance = 42_000_000_000;
         bytes32 balanceLeaf = bytes32(uint256(_reverseBytes64(balance)) << 128);
         uint256 gindex = beaconProofs.gloasProgressiveListElementGindex(validatorIndex / 4);
-        bytes memory proof = _makeProofForIndex(gindex, keccak256("firstWitness"));
+        bytes memory proof = _makeListProof(gindex, keccak256("firstWitness"), validatorIndex + 1);
         bytes32 balancesRoot = _rootFromProof(proof, balanceLeaf, gindex);
 
         uint256 balanceGwei = gloasBeaconProofs.verifyValidatorBalance(balancesRoot, balanceLeaf, proof, validatorIndex);
 
         assertEq(balanceGwei, balance);
+    }
+
+    function test_verifyValidatorBalance_RevertWhen_indexIsPaddingWithinLastChunk() public {
+        // Two real balances share a chunk with two padded zeroes.
+        // The second validator's actual balance is zero and remains valid.
+        bytes32 balanceLeaf = Endian.toLittleEndianUint64(33_000_000_000);
+        bytes memory proof = abi.encodePacked(bytes32(0), Endian.toLittleEndianUint64(2));
+        uint256 gindex = beaconProofs.gloasProgressiveListElementGindex(0);
+        bytes32 balancesRoot = _rootFromProof(proof, balanceLeaf, gindex);
+        assertEq(gloasBeaconProofs.verifyValidatorBalance(balancesRoot, balanceLeaf, proof, 0), 33_000_000_000);
+        assertEq(gloasBeaconProofs.verifyValidatorBalance(balancesRoot, balanceLeaf, proof, 1), 0);
+
+        vm.expectRevert("Invalid validator index");
+        gloasBeaconProofs.verifyValidatorBalance(balancesRoot, balanceLeaf, proof, 2);
+    }
+
+    function test_verifyValidatorBalance_RevertWhen_listLengthIsForged() public {
+        bytes32 balanceLeaf = Endian.toLittleEndianUint64(33_000_000_000);
+        uint256 gindex = beaconProofs.gloasProgressiveListElementGindex(0);
+        bytes memory proof = abi.encodePacked(bytes32(0), Endian.toLittleEndianUint64(1));
+        bytes32 balancesRoot = _rootFromProof(proof, balanceLeaf, gindex);
+        bytes memory forgedProof = abi.encodePacked(bytes32(0), Endian.toLittleEndianUint64(2));
+
+        vm.expectRevert("Invalid balance proof");
+        gloasBeaconProofs.verifyValidatorBalance(balancesRoot, balanceLeaf, forgedProof, 1);
     }
 
     function test_verifyPendingDepositsContainer_acceptsGloasProgressivePath() public view {
@@ -64,10 +89,30 @@ contract Unit_Concrete_BeaconProofsLib_GloasProofVerification_Test is Unit_Beaco
         uint32 pendingDepositIndex = 100;
         bytes32 pendingDepositRoot = keccak256("pendingDepositRoot");
         uint256 gindex = beaconProofs.gloasProgressiveListElementGindex(pendingDepositIndex);
-        bytes memory proof = _makeProofForIndex(gindex, keccak256("firstWitness"));
+        bytes memory proof = _makeListProof(gindex, keccak256("firstWitness"), pendingDepositIndex + 1);
         bytes32 pendingDepositsRoot = _rootFromProof(proof, pendingDepositRoot, gindex);
 
         gloasBeaconProofs.verifyPendingDeposit(pendingDepositsRoot, pendingDepositRoot, proof, pendingDepositIndex);
+    }
+
+    function test_verifyPendingDeposit_RevertWhen_indexIsPaddingWithinLastSubtree() public {
+        // A two-element ProgressiveList uses one leaf in the second subtree,
+        // with its remaining three entries zero-padded.
+        bytes32 firstDeposit = keccak256("first deposit");
+        bytes32 secondDeposit = keccak256("second deposit");
+        bytes32 zeroPair = sha256(abi.encodePacked(bytes32(0), bytes32(0)));
+        bytes32 length = Endian.toLittleEndianUint64(2);
+        bytes memory proof = abi.encodePacked(bytes32(0), zeroPair, bytes32(0), firstDeposit, length);
+        uint256 gindex = beaconProofs.gloasProgressiveListElementGindex(1);
+        bytes32 depositsRoot = _rootFromProof(proof, secondDeposit, gindex);
+
+        gloasBeaconProofs.verifyPendingDeposit(depositsRoot, secondDeposit, proof, 1);
+
+        bytes memory paddingProof = abi.encodePacked(secondDeposit, zeroPair, bytes32(0), firstDeposit, length);
+        uint256 paddingGindex = beaconProofs.gloasProgressiveListElementGindex(2);
+        assertEq(_rootFromProof(paddingProof, bytes32(0), paddingGindex), depositsRoot);
+        vm.expectRevert("Invalid deposit index");
+        gloasBeaconProofs.verifyPendingDeposit(depositsRoot, bytes32(0), paddingProof, 2);
     }
 
     function test_verifyFirstPendingDeposit_acceptsGloasSlotPath() public view {
@@ -125,6 +170,18 @@ contract Unit_Concrete_BeaconProofsLib_GloasProofVerification_Test is Unit_Beaco
         gloasBeaconProofs.verifyValidator(
             keccak256("wrongRoot"), pubKeyHash, proof, validatorIndex, withdrawalCredentials
         );
+    }
+
+    function _makeListProof(uint256 gindex, bytes32 firstWitness, uint64 length)
+        internal
+        pure
+        returns (bytes memory proof)
+    {
+        proof = _makeProofForIndex(gindex, firstWitness);
+        bytes32 lengthWitness = Endian.toLittleEndianUint64(length);
+        assembly {
+            mstore(add(proof, mload(proof)), lengthWitness)
+        }
     }
 
     function _reverseBytes64(uint64 v) internal pure returns (uint64) {

@@ -39,6 +39,8 @@ interface IBeaconProofs {
     ) external view;
 
     /// @notice Verifies a validator's balance leaf and extracts its balance.
+    /// @dev The Gloas verifier checks the authenticated list length. The legacy verifier
+    /// may authenticate padded zero balances, which callers must account for.
     /// @param balancesContainerRoot SSZ root of the balances list.
     /// @param validatorBalanceLeaf SSZ chunk containing four little-endian uint64 balances.
     /// @param balanceProof Concatenated 32-byte sibling hashes from the balance chunk to the list root.
@@ -62,6 +64,8 @@ interface IBeaconProofs {
     ) external view;
 
     /// @notice Verifies a pending-deposit root at a given list index.
+    /// @dev The Gloas verifier checks the authenticated list length. The legacy verifier
+    /// may authenticate zero-padded entries, which callers must account for.
     /// @param pendingDepositsContainerRoot SSZ root of the pending-deposits list.
     /// @param pendingDepositRoot Expected SSZ root of the pending deposit.
     /// @param proof Concatenated 32-byte sibling hashes from the deposit root to the list root.

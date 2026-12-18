@@ -288,7 +288,7 @@ contract Unit_Concrete_CompoundingStakingStrategy_ForkAwareStrategyBalances_Test
         bytes32 balanceLeaf = Endian.toLittleEndianUint64(VALIDATOR_BALANCE_GWEI);
         balanceLeaf |= bytes32(uint256(balanceLeaf) >> 64);
         (balanceProofs.balancesContainerRoot, balanceProofs.validatorBalanceProofs[0]) =
-            _singleElementGloasList(balanceLeaf);
+            _singleChunkGloasList(balanceLeaf, 2);
         balanceProofs.validatorBalanceLeaves[0] = balanceLeaf;
         balanceProofs.validatorBalanceLeaves[1] = balanceLeaf;
         balanceProofs.validatorBalanceProofs[1] = balanceProofs.validatorBalanceProofs[0];
@@ -327,6 +327,46 @@ contract Unit_Concrete_CompoundingStakingStrategy_ForkAwareStrategyBalances_Test
         assertEq(compoundingStakingStrategy.depositListLength(), 1);
     }
 
+    function test_verifyBalances_RevertWhen_newValidatorIsOutsideSnapshotList() public {
+        vm.warp(BEACON_GENESIS_TIMESTAMP + 12 * EXECUTION_SLOT);
+        bytes32 depositId = _stakeNewValidator(1);
+        vm.warp(_calcNextBlockTimestamp(CHILD_SLOT + 1));
+        _confirmDeposit(depositId, CHILD_SLOT);
+
+        // The snapshot contains only validator zero. Index one in the same
+        // packed balance chunk is padding at this point.
+        (bytes32 snapshotRoot, BalanceProofs memory proofs) = _snapshotProofs(CHILD_SLOT + 1, true);
+        mockBeaconRootsContract.setBeaconRoot(block.timestamp, snapshotRoot);
+        _snapBalances();
+        uint256 priorBalance = compoundingStakingStrategy.lastVerifiedEthBalance();
+        uint64 priorTimestamp = compoundingStakingStrategy.lastVerifiedBalanceTimestamp();
+
+        // Validator one becomes verifiable using a later beacon block.
+        vm.warp(block.timestamp + SLOT_DURATION);
+        bytes32 pubKeyHash = testValidators[1].publicKeyHash;
+        bytes32 credentials = _withdrawalCredentialsBytes32();
+        bytes memory validatorProof = new bytes(_depth(VALIDATOR_1_PUBKEY_GINDEX) * 32);
+        _setWitness(validatorProof, 0, credentials);
+        bytes32 validatorRoot = _rootFromProof(VALIDATOR_1_PUBKEY_GINDEX, pubKeyHash, validatorProof);
+        mockBeaconRootsContract.setBeaconRoot(block.timestamp, validatorRoot);
+        compoundingStakingStrategy.verifyValidator(uint64(block.timestamp), 1, pubKeyHash, credentials, validatorProof);
+
+        BalanceProofs memory both = _emptyBalanceProofs(2);
+        both.balancesContainerRoot = proofs.balancesContainerRoot;
+        both.balancesContainerProof = proofs.balancesContainerProof;
+        for (uint256 i = 0; i < 2; ++i) {
+            both.validatorBalanceLeaves[i] = proofs.validatorBalanceLeaves[0];
+            both.validatorBalanceProofs[i] = proofs.validatorBalanceProofs[0];
+        }
+        vm.expectRevert("Invalid validator index");
+        compoundingStakingStrategy.verifyBalances(both, _emptyPendingDepositProofs(1));
+
+        assertEq(compoundingStakingStrategy.lastVerifiedEthBalance(), priorBalance);
+        assertEq(compoundingStakingStrategy.lastVerifiedBalanceTimestamp(), priorTimestamp);
+        assertEq(compoundingStakingStrategy.verifiedValidatorsLength(), 2);
+        assertEq(compoundingStakingStrategy.depositListLength(), 1);
+    }
+
     function test_verifyBalances_usesGloasForPendingDepositAndBalanceProofs() public {
         vm.warp(BEACON_GENESIS_TIMESTAMP + 12 * (ACTIVATION_SLOT + 32));
         // The first validator is already verified and the second has a pending deposit.
@@ -345,11 +385,11 @@ contract Unit_Concrete_CompoundingStakingStrategy_ForkAwareStrategyBalances_Test
         BalanceProofs memory balanceProofs = _emptyBalanceProofs(1);
         balanceProofs.validatorBalanceLeaves[0] = Endian.toLittleEndianUint64(VALIDATOR_BALANCE_GWEI);
         (balanceProofs.balancesContainerRoot, balanceProofs.validatorBalanceProofs[0]) =
-            _singleElementGloasList(balanceProofs.validatorBalanceLeaves[0]);
+            _singleChunkGloasList(balanceProofs.validatorBalanceLeaves[0], 1);
 
         PendingDepositProofs memory depositProofs = _emptyPendingDepositProofs(1);
         (depositProofs.pendingDepositContainerRoot, depositProofs.pendingDepositProofs[0]) =
-            _singleElementGloasList(canonicalRoot);
+            _singleChunkGloasList(canonicalRoot, 1);
 
         bytes32 blockRoot;
         (blockRoot, balanceProofs.balancesContainerProof, depositProofs.pendingDepositContainerProof) = _pairedProofs(
@@ -570,10 +610,13 @@ contract Unit_Concrete_CompoundingStakingStrategy_ForkAwareStrategyBalances_Test
         compoundingStakingStrategy.verifyValidator(timestamp, 1, pubKeyHash, withdrawalCredentials, proof);
     }
 
-    /// @dev Builds the 2-level progressive-list proof for one element at index zero.
-    function _singleElementGloasList(bytes32 leaf) internal pure returns (bytes32 root, bytes memory proof) {
-        bytes32 length = Endian.toLittleEndianUint64(1);
-        proof = abi.encodePacked(bytes32(0), length);
+    /// @dev Builds the 2-level progressive-list proof for a single chunk and its list length.
+    function _singleChunkGloasList(bytes32 leaf, uint64 length)
+        internal
+        pure
+        returns (bytes32 root, bytes memory proof)
+    {
+        proof = abi.encodePacked(bytes32(0), Endian.toLittleEndianUint64(length));
         root = _rootFromProof(4, leaf, proof);
     }
 
