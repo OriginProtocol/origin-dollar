@@ -136,6 +136,23 @@ each run (see notes in `seed_schedules.sql`).
 | --------------------------- | ------------------------------------------------------------------------------------ |
 | `proposeVaultStrategyMoves` | Simulate and propose ordered SuperOETH strategy movements to the Strategist 2/8 Safe |
 
+## Manual / on-demand — Hoodi
+
+Signed with the dedicated Hoodi KMS key (`HOODI_KMS_RELAYER_ID`); Hoodi never falls back to the production key.
+
+| Action                          | Description                                                                                           |
+| ------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `claimHoodiGovernance`          | Claim governance of the fresh OETH, vault and staking strategy proxies once roles point at the signer |
+| `upgradeHoodiBeaconProofRouter` | Upgrade the staking strategy to the `--implementation` deployed by `002_FixBeaconProofForkRouter`     |
+
+`upgradeHoodiBeaconProofRouter` reads the router from the implementation's
+`BEACON_PROOFS()` and checks, before sending anything, that the signer is the
+strategy governor, that both strategy and implementation point at the recorded
+vault, that the router's legacy verifier is the recorded `BeaconProofs`, and
+that it switches to a distinct Gloas verifier one epoch after the Glamsterdam
+activation timestamp. The upgrade calls `assertNoPendingDeposits()` and is safe
+to retry.
+
 ### CoW harvester parameters
 
 `cowHarvest` is the off-chain side of the `HarvestingEIP1271` CoW harvesters,
