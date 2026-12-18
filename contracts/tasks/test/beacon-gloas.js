@@ -118,14 +118,14 @@ describe("Glamsterdam beacon proof support", () => {
   it("proves the parent and child slots from Lodestar data after missed slots", async () => {
     const { ssz } = await esmImport("@lodestar/types");
     const parentValue = ssz.gloas.BeaconBlock.defaultValue();
-    parentValue.slot = 100_000;
+    parentValue.slot = 100000;
     const parent = ssz.gloas.BeaconBlock.toView(parentValue);
     const childValue = ssz.gloas.BeaconBlock.defaultValue();
     childValue.slot = parent.slot + 3;
     childValue.parentRoot = parent.hashTreeRoot();
     const deposit = ssz.gloas.DepositRequest.defaultValue();
     deposit.pubkey[0] = 1;
-    deposit.amount = 32_000_000_000;
+    deposit.amount = 32000000000;
     deposit.index = 12345n;
     // Recover the matching deposit data even when there are other requests.
     childValue.body.parentExecutionRequests.deposits = [
@@ -183,7 +183,7 @@ describe("Glamsterdam beacon proof support", () => {
       "@chainsafe/persistent-merkle-tree"
     );
     const childValue = ssz.gloas.BeaconBlock.defaultValue();
-    childValue.slot = 100_000;
+    childValue.slot = 100000;
     const child = ssz.gloas.BeaconBlock.toView(childValue);
     const childRoot = child.hashTreeRoot();
     const blockIndex = child.slot % 8192;
