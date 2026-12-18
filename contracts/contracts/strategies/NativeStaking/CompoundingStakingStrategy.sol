@@ -12,6 +12,8 @@ import { IWETH9 } from "../../interfaces/IWETH9.sol";
 import { BeaconRoots } from "../../beacon/BeaconRoots.sol";
 import { PartialWithdrawal } from "../../beacon/PartialWithdrawal.sol";
 import { IBeaconProofs } from "../../interfaces/IBeaconProofs.sol";
+import { IBeaconProofsForkRouter } from "../../interfaces/IBeaconProofsForkRouter.sol";
+import { IBeaconProofsDeposits } from "../../interfaces/IBeaconProofsDeposits.sol";
 import { InitializableAbstractStrategy } from "../../utils/InitializableAbstractStrategy.sol";
 
 /**
@@ -54,11 +56,13 @@ abstract contract CompoundingValidatorStorage is Governable, Pausable {
     address internal immutable BEACON_CHAIN_DEPOSIT_CONTRACT;
     /// @notice Address of the OETH Vault proxy contract
     address internal immutable VAULT_ADDRESS;
-    /// @notice Address of the Beacon Proofs contract that verifies beacon chain data
+    /// @notice Address of the beacon proofs fork router.
     address public immutable BEACON_PROOFS;
     /// @notice The timestamp of the Beacon chain genesis.
     /// @dev this is different on Testnets like Hoodi so is set at deployment time.
     uint64 internal immutable BEACON_GENESIS_TIMESTAMP;
+    /// @dev Unix timestamp of the first Gloas slot. Staking starts at activation.
+    uint256 internal immutable GLAMSTERDAM_ACTIVATION_TIMESTAMP;
 
     /// @notice Address of the registrator - allowed to register, withdraw, exit and remove validators
     address public validatorRegistrator;
@@ -87,7 +91,7 @@ abstract contract CompoundingValidatorStorage is Governable, Pausable {
 
     /// @param pubKeyHash Hash of validator's public key using the Beacon Chain's format
     /// @param amountGwei Amount of ETH in gwei that has been deposited to the beacon chain deposit contract
-    /// @param slot The beacon chain slot number when the deposit has been made
+    /// @param slot The execution slot at staking time, updated to the canonical child slot when proven for Gloas.
     /// @param depositIndex The index of the deposit in the list of active deposits
     /// @param status The status of the deposit, either UNKNOWN, PENDING or VERIFIED
     struct DepositData {
@@ -103,11 +107,12 @@ abstract contract CompoundingValidatorStorage is Governable, Pausable {
     /// @dev The value is set to true when a deposit to a new validator has been done that has
     /// not yet be verified.
     bool public firstDeposit;
-    /// @notice Mapping of the pending deposit roots to the deposit data
+    /// @notice Mapping of the original deposit IDs to the deposit data
     mapping(bytes32 => DepositData) public deposits;
     /// @notice List of strategy deposit IDs to a validator.
-    /// The ID is the merkle root of the pending deposit data which is unique for each validator, amount and block.
-    /// Duplicate pending deposit roots are prevented so can be used as an identifier to each strategy deposit.
+    /// Each ID is the pending deposit root computed using the execution slot at staking time.
+    /// For Gloas, the canonical pending deposit root is derived once the child slot is proven.
+    /// Duplicate deposit IDs are prevented.
     /// The list can be for deposits waiting to be verified as processed on the beacon chain,
     /// or deposits that have been verified to an exiting validator and is now waiting for the
     /// validator's balance to be swept.
@@ -169,13 +174,16 @@ abstract contract CompoundingValidatorStorage is Governable, Pausable {
     /// @notice Timestamp of the last balance snapshot successfully verified against beacon chain data.
     uint64 public lastVerifiedBalanceTimestamp;
 
+    /// @notice Canonical pending deposit root by deposit ID. Zero until the child slot has been proven.
+    mapping(bytes32 => bytes32) public canonicalPendingDepositRoots;
+
     // For future use
-    uint256[39] private __gap;
+    uint256[38] private __gap;
 
     /// @param _wethAddress Address of the Erc20 WETH Token contract
     /// @param _vaultAddress Address of the Vault
     /// @param _beaconChainDepositContract Address of the beacon chain deposit contract
-    /// @param _beaconProofs Address of the Beacon Proofs contract that verifies beacon chain data
+    /// @param _beaconProofs Address of the beacon proofs fork router
     /// @param _beaconGenesisTimestamp The timestamp of the Beacon chain's genesis.
     constructor(
         address _wethAddress,
@@ -187,8 +195,25 @@ abstract contract CompoundingValidatorStorage is Governable, Pausable {
         WETH = _wethAddress;
         BEACON_CHAIN_DEPOSIT_CONTRACT = _beaconChainDepositContract;
         VAULT_ADDRESS = _vaultAddress;
+        // Timestamp zero always selects the legacy verifier. Check that the router
+        // implements the selector and returns an existing verifier.
+        (bool success, bytes memory result) = _beaconProofs.staticcall(
+            abi.encodeCall(
+                IBeaconProofsForkRouter.verifierForTimestamp,
+                (uint64(0))
+            )
+        );
+        require(
+            success &&
+                result.length == 32 &&
+                abi.decode(result, (address)).code.length != 0,
+            "Invalid beacon proofs router"
+        );
         BEACON_PROOFS = _beaconProofs;
         BEACON_GENESIS_TIMESTAMP = _beaconGenesisTimestamp;
+        GLAMSTERDAM_ACTIVATION_TIMESTAMP = IBeaconProofsForkRouter(
+            _beaconProofs
+        ).GLAMSTERDAM_ACTIVATION_TIMESTAMP();
 
         require(
             block.timestamp > _beaconGenesisTimestamp,
@@ -208,7 +233,7 @@ contract CompoundingStakingStrategy is
     ///   `vaultAddress` the address of the OETH Vault contract
     /// @param _wethAddress Address of the WETH Token contract
     /// @param _beaconChainDepositContract Address of the beacon chain deposit contract
-    /// @param _beaconProofs Address of the Beacon Proofs contract that verifies beacon chain data
+    /// @param _beaconProofs Address of the beacon proofs fork router
     /// @param _beaconGenesisTimestamp The timestamp of the Beacon chain's genesis.
     constructor(
         BaseStrategyConfig memory _baseConfig,
@@ -335,6 +360,12 @@ contract CompoundingStakingStrategy is
         emit FirstDepositReset();
     }
 
+    /// @notice Ensures the strategy has no unprocessed deposits or unverified first deposit.
+    /// @dev Called atomically with the Gloas implementation upgrade.
+    function assertNoPendingDeposits() external view {
+        require(depositList.length == 0 && !firstDeposit, "Pending deposits");
+    }
+
     function pause() external onlyRegistratorOrGovernor {
         _pause();
     }
@@ -372,6 +403,10 @@ contract CompoundingStakingStrategy is
         ValidatorStakeData calldata validatorStakeData,
         uint64 depositAmountGwei
     ) external onlyRegistrator whenNotPaused {
+        require(
+            block.timestamp >= GLAMSTERDAM_ACTIVATION_TIMESTAMP,
+            "Gloas not active"
+        );
         uint256 depositAmountWei = uint256(depositAmountGwei) * 1 gwei;
         // Check there is enough WETH from the deposits sitting in this strategy contract
         // There could be ETH from withdrawals but we'll ignore that. If it's really needed
@@ -411,8 +446,8 @@ contract CompoundingStakingStrategy is
         uint64 depositSlot = (SafeCast.toUint64(block.timestamp) -
             BEACON_GENESIS_TIMESTAMP) / SLOT_DURATION;
 
-        // Calculate the merkle root of the beacon chain pending deposit data.
-        // This is used as the unique ID of the deposit.
+        // The execution-slot root is the stable deposit ID. For Gloas, the
+        // actual pending deposit root is derived from the proven child slot.
         bytes32 pendingDepositRoot = IBeaconProofs(BEACON_PROOFS)
             .merkleizePendingDeposit(
                 pubKeyHash,
@@ -594,13 +629,21 @@ contract CompoundingStakingStrategy is
             "Validator not staked"
         );
 
+        // All newly staked validators use Gloas proofs.
+        require(
+            nextBlockTimestamp > GLAMSTERDAM_ACTIVATION_TIMESTAMP,
+            "Legacy validator proof"
+        );
+
         // Get the beacon block root of the slot we are verifying the validator in.
         // The parent beacon block root of the next block is the beacon block root of the slot we are verifying.
         bytes32 blockRoot = BeaconRoots.parentBlockRoot(nextBlockTimestamp);
 
         // Verify the validator index is for the validator with the given public key.
         // Also verify the validator's withdrawal credentials
-        IBeaconProofs(BEACON_PROOFS).verifyValidator(
+        IBeaconProofs beaconProofs = IBeaconProofsForkRouter(BEACON_PROOFS)
+            .verifierForTimestamp(nextBlockTimestamp);
+        beaconProofs.verifyValidator(
             blockRoot,
             pubKeyHash,
             validatorPubKeyProof,
@@ -668,6 +711,52 @@ contract CompoundingStakingStrategy is
         bytes withdrawableEpochProof;
     }
 
+    /// @notice Authenticates the Gloas child slot where a deposit request was applied.
+    /// @param depositId The original strategy deposit ID (computed using its execution slot).
+    /// @param timestamp Execution timestamp authenticating the child or a later beacon block.
+    /// @param proof The child header, its authentication proof and the parent slot proof.
+    function verifyDepositSlot(
+        bytes32 depositId,
+        uint64 timestamp,
+        IBeaconProofsDeposits.DepositSlotProof calldata proof
+    ) external {
+        DepositData storage depositData = deposits[depositId];
+        require(
+            depositData.status == DepositStatus.PENDING,
+            "Deposit not pending"
+        );
+        require(
+            canonicalPendingDepositRoots[depositId] == bytes32(0),
+            "Deposit slot verified"
+        );
+        // The authenticated execution block must follow the proven child, so a
+        // pre-Gloas parent cannot authenticate a deposit made after activation.
+        require(
+            timestamp >= _calcNextBlockTimestamp(proof.childHeader.slot),
+            "Invalid child timestamp"
+        );
+
+        // This strategy recorded the deposit in the canonical execution chain.
+        // Proving its child slot is sufficient because Gloas must apply the
+        // parent's execution requests to include that parent's payload.
+        // The same transition delay applies when authenticating the child slot.
+        IBeaconProofsDeposits gloas = IBeaconProofsDeposits(
+            address(
+                IBeaconProofsForkRouter(BEACON_PROOFS).verifierForTimestamp(
+                    timestamp
+                )
+            )
+        );
+        bytes32 root = gloas.verifyDepositSlot(
+            BeaconRoots.parentBlockRoot(timestamp),
+            depositId,
+            depositData.slot,
+            proof
+        );
+        canonicalPendingDepositRoots[depositId] = root;
+        depositData.slot = proof.childHeader.slot;
+    }
+
     /// @notice Verifies a deposit on the execution layer has been processed by the beacon chain.
     /// This means the accounting of the strategy's ETH moves from a pending deposit to a validator balance.
     ///
@@ -684,10 +773,9 @@ contract CompoundingStakingStrategy is
     /// @param firstPendingDeposit a `FirstPendingDepositSlotProofData` struct containing:
     /// - slot: The beacon chain slot of the first deposit in the beacon chain's deposit queue.
     ///   Can be any non-zero value if the deposit queue is empty.
-    /// - proof: The merkle proof of the first pending deposit's slot to the beacon block root.
-    ///   Can be either:
-    ///   * 40 witness hashes for BeaconBlock.state.PendingDeposits[0].slot when the deposit queue is not empty.
-    ///   * 37 witness hashes for BeaconBlock.state.PendingDeposits[0] when the deposit queue is empty.
+    /// - proof: The merkle proof to the beacon block root. Can be either:
+    ///   * 19 witness hashes for BeaconBlock.state.pending_deposits[0].slot when the deposit queue is not empty.
+    ///   * 15 witness hashes proving the length of BeaconBlock.state.pending_deposits is zero when empty.
     ///   The 32 byte witness hashes are concatenated together starting from the leaf node.
     /// @param strategyValidatorData a `StrategyValidatorProofData` struct containing:
     /// - withdrawableEpoch: The withdrawable epoch of the validator the strategy is depositing to.
@@ -709,6 +797,10 @@ contract CompoundingStakingStrategy is
         require(
             depositData.status == DepositStatus.PENDING,
             "Deposit not pending"
+        );
+        require(
+            canonicalPendingDepositRoots[pendingDepositRoot] != bytes32(0),
+            "Deposit slot unverified"
         );
         require(firstPendingDeposit.slot != 0, "Zero 1st pending deposit slot");
 
@@ -747,20 +839,24 @@ contract CompoundingStakingStrategy is
 
         // Get the parent beacon block root of the next block which is the block root of the deposit verification slot.
         // This will revert if the slot after the verification slot was missed.
-        bytes32 depositBlockRoot = BeaconRoots.parentBlockRoot(
-            _calcNextBlockTimestamp(depositProcessedSlot)
+        uint64 nextBlockTimestamp = _calcNextBlockTimestamp(
+            depositProcessedSlot
         );
+        bytes32 depositBlockRoot = BeaconRoots.parentBlockRoot(
+            nextBlockTimestamp
+        );
+        IBeaconProofs beaconProofs = IBeaconProofsForkRouter(BEACON_PROOFS)
+            .verifierForTimestamp(nextBlockTimestamp);
 
         // Verify the slot of the first pending deposit matches the beacon chain
-        bool isDepositQueueEmpty = IBeaconProofs(BEACON_PROOFS)
-            .verifyFirstPendingDeposit(
-                depositBlockRoot,
-                firstPendingDeposit.slot,
-                firstPendingDeposit.proof
-            );
+        bool isDepositQueueEmpty = beaconProofs.verifyFirstPendingDeposit(
+            depositBlockRoot,
+            firstPendingDeposit.slot,
+            firstPendingDeposit.proof
+        );
 
         // Verify the withdrawableEpoch on the validator of the strategy's deposit
-        IBeaconProofs(BEACON_PROOFS).verifyValidatorWithdrawable(
+        beaconProofs.verifyValidatorWithdrawable(
             depositBlockRoot,
             strategyValidator.index,
             strategyValidatorData.withdrawableEpoch,
@@ -774,8 +870,8 @@ contract CompoundingStakingStrategy is
         // a validator can either be not exiting and no further checks are required.
         // Or a validator is exiting then this function needs to make sure that the
         // pending deposit to an exited validator has certainly been processed. The
-        // slot/epoch of first pending deposit is the one that contains the transaction
-        // where the deposit to the ETH Deposit Contract has been made.
+        // slot/epoch of first pending deposit is when the deposit request was
+        // applied on the beacon chain.
         //
         // Once the firstPendingDepositEpoch becomes greater than the withdrawableEpoch of
         // the slashed validator then the deposit has certainly been processed. When the beacon
@@ -868,9 +964,10 @@ contract CompoundingStakingStrategy is
     /// chain states:
     ///  - ETH balance of the contract is recorded on block X -> and corresponding slot Y
     ///  - beacon chain block root is recorded of block X - 1 -> and corresponding slot Y - 1
-    ///    given there were no missed slots. It could also be Y - 2, Y - 3 depending on how
-    ///    many slots have not managed to propose a block. For the sake of simplicity this slot
-    ///    will be referred to as Y - 1 as it makes no difference in the argument
+    ///    given there were no missed slots. For legacy blocks this could be Y - 2, Y - 3
+    ///    depending on how many slots have not managed to propose a block.
+    ///    Gloas snapshots require an execution block in slot Y - 1 because a missing
+    ///    execution payload can delay the payment of withdrawals already deducted on the beacon chain.
     ///
     /// Given these 2 separate chain states it is paramount that verify balances can not experience
     /// miss-counting ETH or much more dangerous double counting of the ETH.
@@ -950,6 +1047,7 @@ contract CompoundingStakingStrategy is
             "Snap too soon"
         );
 
+        _requirePreviousExecutionBlock(currentTimestamp);
         bytes32 blockRoot = BeaconRoots.parentBlockRoot(currentTimestamp);
         // Get the current ETH balance
         uint256 ethBalance = address(this).balance;
@@ -962,6 +1060,16 @@ contract CompoundingStakingStrategy is
         });
 
         emit BalancesSnapped(blockRoot, ethBalance);
+    }
+
+    /// @dev Gloas can deduct withdrawals on the beacon chain before their execution-layer
+    /// payment. A canonical execution block in the preceding slot guarantees the parent
+    /// beacon block's withdrawals were credited before the snapshot transaction.
+    /// The EIP-4788 lookup reverts when that slot had no execution block.
+    function _requirePreviousExecutionBlock(uint64 timestamp) internal view {
+        if (timestamp > GLAMSTERDAM_ACTIVATION_TIMESTAMP) {
+            BeaconRoots.parentBlockRoot(timestamp - SLOT_DURATION);
+        }
     }
 
     // A struct is used to avoid stack too deep errors
@@ -1010,6 +1118,11 @@ contract CompoundingStakingStrategy is
         Balances memory balancesMem = snappedBalance;
         // Check the balances are the latest
         require(balancesMem.timestamp > 0, "No snapped balances");
+        // Recheck the preceding slot for snapshots taken before this implementation was deployed.
+        _requirePreviousExecutionBlock(balancesMem.timestamp);
+        // Use the same verifier for all proofs against the snapped root.
+        IBeaconProofs beaconProofs = IBeaconProofsForkRouter(BEACON_PROOFS)
+            .verifierForTimestamp(balancesMem.timestamp);
 
         uint256 verifiedValidatorsCount = verifiedValidators.length;
         uint256 totalValidatorBalance = 0;
@@ -1028,7 +1141,7 @@ contract CompoundingStakingStrategy is
                 "Invalid balance leaves"
             );
             // verify beaconBlock.state.balances root to beacon block root
-            IBeaconProofs(BEACON_PROOFS).verifyBalancesContainer(
+            beaconProofs.verifyBalancesContainer(
                 balancesMem.blockRoot,
                 balanceProofs.balancesContainerRoot,
                 balanceProofs.balancesContainerProof
@@ -1047,7 +1160,7 @@ contract CompoundingStakingStrategy is
                 ];
                 // verify validator's balance in beaconBlock.state.balances to the
                 // beaconBlock.state.balances container root
-                uint256 validatorBalanceGwei = IBeaconProofs(BEACON_PROOFS)
+                uint256 validatorBalanceGwei = beaconProofs
                     .verifyValidatorBalance(
                         balanceProofs.balancesContainerRoot,
                         balanceProofs.validatorBalanceLeaves[i],
@@ -1136,7 +1249,7 @@ contract CompoundingStakingStrategy is
             );
 
             // Verify from the root of the pending deposit list container to the beacon block root
-            IBeaconProofs(BEACON_PROOFS).verifyPendingDepositsContainer(
+            beaconProofs.verifyPendingDepositsContainer(
                 balancesMem.blockRoot,
                 pendingDepositProofs.pendingDepositContainerRoot,
                 pendingDepositProofs.pendingDepositContainerProof
@@ -1144,19 +1257,21 @@ contract CompoundingStakingStrategy is
 
             // For each staking strategy's deposit.
             for (uint256 i = 0; i < depositsCount; ++i) {
-                bytes32 pendingDepositRoot = depositList[i];
+                bytes32 depositId = depositList[i];
+                bytes32 canonicalRoot = canonicalPendingDepositRoots[depositId];
+                require(canonicalRoot != bytes32(0), "Deposit slot unverified");
 
                 // Verify the strategy's deposit is still pending on the beacon chain.
-                IBeaconProofs(BEACON_PROOFS).verifyPendingDeposit(
+                beaconProofs.verifyPendingDeposit(
                     pendingDepositProofs.pendingDepositContainerRoot,
-                    pendingDepositRoot,
+                    canonicalRoot,
                     pendingDepositProofs.pendingDepositProofs[i],
                     pendingDepositProofs.pendingDepositIndexes[i]
                 );
 
                 // Convert the deposit amount from Gwei to Wei and add to the total
                 totalDepositsWei +=
-                    uint256(deposits[pendingDepositRoot].amountGwei) *
+                    uint256(deposits[depositId].amountGwei) *
                     1 gwei;
             }
         }

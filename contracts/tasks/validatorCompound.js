@@ -5,6 +5,8 @@ const { formatUnits, parseUnits } = require("ethers/lib/utils");
 const { BigNumber } = require("ethers");
 
 const { getBlock } = require("../tasks/block");
+const { readPendingDepositRoot, getPendingDeposits } = require("./beacon");
+const { ZERO_BYTES32 } = require("../utils/constants");
 const {
   calcDepositRoot,
   calcWithdrawalCredential,
@@ -61,24 +63,6 @@ const getVerifiedValidators = async (strategy, blockTag = "latest") => {
   }
 
   return validators;
-};
-
-const getPendingDeposits = async (strategy, blockTag = "latest") => {
-  const depositCount = await strategy.depositListLength({ blockTag });
-  const deposits = [];
-
-  for (let i = 0; i < toNumber(depositCount); i++) {
-    const pendingDepositRoot = await strategy.depositList(i, { blockTag });
-    const deposit = await strategy.deposits(pendingDepositRoot, { blockTag });
-    deposits.push({
-      pendingDepositRoot,
-      pubKeyHash: deposit.pubKeyHash,
-      amountGwei: deposit.amountGwei,
-      slot: deposit.slot,
-    });
-  }
-
-  return deposits;
 };
 
 async function snapBalances() {
@@ -763,9 +747,18 @@ async function logDeposits(
   stateView
 ) {
   const deposits = await getPendingDeposits(strategy, blockTag);
+  await Promise.all(
+    deposits.map(async (deposit) => {
+      deposit.canonicalRoot = await readPendingDepositRoot(
+        strategy,
+        deposit.pendingDepositRoot,
+        blockTag
+      );
+    })
+  );
   const depositsMissingPubKeys = deposits.filter(
-    ({ pendingDepositRoot }) =>
-      !findDepositInQueue(pendingDepositRoot, stateView).pendingDeposit
+    ({ canonicalRoot }) =>
+      !findDepositInQueue(canonicalRoot, stateView).pendingDeposit
   );
   const eventPubKeys = await getDepositPubKeysFromEvents(
     strategy,
@@ -787,7 +780,7 @@ async function logDeposits(
   }
   for (const deposit of deposits) {
     const { pendingDeposit, position } = findDepositInQueue(
-      deposit.pendingDepositRoot,
+      deposit.canonicalRoot,
       stateView
     );
     const pubKey = pendingDeposit
@@ -800,7 +793,10 @@ async function logDeposits(
       `  ${deposit.pendingDepositRoot} ${formatUnits(
         deposit.amountGwei,
         9
-      ).padEnd(14)} ${deposit.slot} ${position
+      ).padEnd(14)} ${deposit.slot} ${(deposit.canonicalRoot === ZERO_BYTES32
+        ? "?"
+        : position
+      )
         .toString()
         .padStart(5)} ${validatorIndex.toString().padStart(7)} ${pubKey}`
     );

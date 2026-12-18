@@ -210,6 +210,7 @@ contract Unit_Concrete_CompoundingStakingStrategy_ValidatorStaking_Test is Unit_
 
         vm.prank(governor);
         compoundingStakingStrategy.stakeEth(stakeData, uint64(1 ether / 1 gwei));
+        _confirmLastMockDeposit();
 
         bytes32 pubKeyHash = _hashPubKey(testValidators[0].publicKey);
 
@@ -249,6 +250,7 @@ contract Unit_Concrete_CompoundingStakingStrategy_ValidatorStaking_Test is Unit_
 
         vm.prank(governor);
         compoundingStakingStrategy.stakeEth(topUpStakeData, uint64(31 ether / 1 gwei));
+        _confirmLastMockDeposit();
 
         // 9. Verify depositListLength == 1 (new pending deposit)
         assertEq(compoundingStakingStrategy.depositListLength(), 1, "depositListLength should be 1 after top-up");
@@ -278,7 +280,7 @@ contract Unit_Concrete_CompoundingStakingStrategy_ValidatorStaking_Test is Unit_
         TestValidator storage validatorData = testValidators[validatorIndex];
         bytes32 pubKeyHash = _hashPubKey(validatorData.publicKey);
         uint64 amountGwei = uint64(amountWei / 1 gwei);
-        pendingDepositRoot = mockBeaconProofs.merkleizePendingDeposit(
+        pendingDepositRoot = beaconProofsRouter.merkleizePendingDeposit(
             pubKeyHash,
             abi.encodePacked(_withdrawalCredentialsBytes32()),
             amountGwei,

@@ -40,6 +40,7 @@ contract Unit_Concrete_CompoundingStakingStrategy_SlashedValidatorDeposit_Test i
 
         vm.prank(governor);
         compoundingStakingStrategy.stakeEth(stakeData, uint64(3 ether / 1 gwei));
+        _confirmLastMockDeposit();
 
         // Get the pending deposit info
         pendingDepositRoot = compoundingStakingStrategy.depositList(compoundingStakingStrategy.depositListLength() - 1);

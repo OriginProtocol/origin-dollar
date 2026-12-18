@@ -33,15 +33,20 @@ const hasAwsKmsCredentials = () => {
   return false;
 };
 
-const resolveKmsRelayerId = (context = signerContext) => {
-  if (context.relayerId) {
-    return context.relayerId;
+/** @param {{ relayerId?: string, taskName?: string, chainId?: number }} [context] */
+const resolveKmsRelayerId = (context) => {
+  const { chainId, relayerId, taskName } = { ...signerContext, ...context };
+  if (Number(chainId) === 560048) {
+    if (!process.env.HOODI_KMS_RELAYER_ID) {
+      throw new Error("HOODI_KMS_RELAYER_ID is required for the Hoodi signer");
+    }
+    return process.env.HOODI_KMS_RELAYER_ID;
   }
-  if (
-    context.taskName &&
-    TASK_KMS_RELAYER_ID_OVERRIDES[context.taskName] !== undefined
-  ) {
-    return TASK_KMS_RELAYER_ID_OVERRIDES[context.taskName];
+  if (relayerId) {
+    return relayerId;
+  }
+  if (taskName && TASK_KMS_RELAYER_ID_OVERRIDES[taskName] !== undefined) {
+    return TASK_KMS_RELAYER_ID_OVERRIDES[taskName];
   }
   // Prefer the env-injected key id; the default is the new-org production key.
   return process.env.KMS_RELAYER_ID || DEFAULT_KMS_RELAYER_ID;
@@ -61,7 +66,8 @@ const withTaskSignerContext = async (context, fn) => {
 };
 
 const getKmsSigner = async (hre) => {
-  const relayerId = resolveKmsRelayerId();
+  const { chainId } = await hre.ethers.provider.getNetwork();
+  const relayerId = resolveKmsRelayerId({ ...signerContext, chainId });
   return new DirectKmsTransactionSigner(
     relayerId,
     hre.ethers.provider,
@@ -79,8 +85,10 @@ const getKmsSigner = async (hre) => {
  * @returns {Promise<string>} ethereum address
  */
 const getKmsAddress = async ({ relayerId, taskName, provider } = {}) => {
+  const chainId = provider ? (await provider.getNetwork()).chainId : undefined;
   const keyId = resolveKmsRelayerId({
     ...signerContext,
+    chainId,
     relayerId,
     taskName,
   });

@@ -7,6 +7,7 @@ import {BaseFork} from "tests/fork/BaseFork.t.sol";
 // --- Test utilities
 import {Mainnet} from "tests/utils/Addresses.sol";
 import {Strategies} from "tests/utils/artifacts/Strategies.sol";
+import {Beacon} from "tests/utils/artifacts/Beacon.sol";
 
 // --- External libraries
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
@@ -73,6 +74,16 @@ abstract contract Fork_CompoundingStakingStrategy_Shared_Test is BaseFork {
 
     function _upgradeStrategy() internal {
         strategyProxy = IProxy(Mainnet.CompoundingStakingStrategyProxy);
+        address gloasBeaconProofs = vm.deployCode(Beacon.GLOAS_PROOFS);
+        address router = vm.deployCode(
+            Beacon.FORK_ROUTER,
+            abi.encode(
+                Mainnet.BeaconProofs,
+                gloasBeaconProofs,
+                vm.envOr("MAINNET_GLAMSTERDAM_TIMESTAMP", uint256(1_800_974_423)),
+                BEACON_GENESIS_TIMESTAMP
+            )
+        );
 
         address implementation = vm.deployCode(
             Strategies.COMPOUNDING_STAKING_STRATEGY,
@@ -81,13 +92,15 @@ abstract contract Fork_CompoundingStakingStrategy_Shared_Test is BaseFork {
                 Mainnet.OETHVaultProxy,
                 Mainnet.WETH,
                 Mainnet.beaconChainDepositContract,
-                Mainnet.BeaconProofs,
+                router,
                 BEACON_GENESIS_TIMESTAMP
             )
         );
 
         vm.prank(Mainnet.Timelock);
-        strategyProxy.upgradeTo(implementation);
+        strategyProxy.upgradeToAndCall(
+            implementation, abi.encodeCall(ICompoundingStakingStrategy.assertNoPendingDeposits, ())
+        );
     }
 
     function _loadContracts() internal {
@@ -140,6 +153,8 @@ abstract contract Fork_CompoundingStakingStrategy_Shared_Test is BaseFork {
     }
 
     function _stakeValidator() internal {
+        uint256 activation = vm.envOr("MAINNET_GLAMSTERDAM_TIMESTAMP", uint256(1_800_974_423));
+        if (block.timestamp < activation) vm.warp(activation);
         bytes32 pubKeyHash = sha256(abi.encodePacked(TEST_VALIDATOR_PUBKEY, bytes16(0)));
         (CompoundingValidatorState stateBefore,) = strategy.validator(pubKeyHash);
         assertEq(

@@ -10,6 +10,7 @@ const {
 const addresses = require("../utils/addresses");
 const {
   getBeaconBlock,
+  getBeaconBlockView,
   getValidator: getValidatorBeacon,
   getValidators: getValidatorsBeacon,
   getSlot,
@@ -19,6 +20,8 @@ const { bytes32, validatorKeys } = require("../utils/regex");
 const { resolveContract } = require("../utils/resolvers");
 const {
   generateValidatorPubKeyProof,
+  generateDepositSlotProof,
+  generateChildRootProof,
   generateFirstPendingDepositSlotProof,
   generateValidatorWithdrawableEpochProof,
   generateBalancesContainerProof,
@@ -101,6 +104,10 @@ const getLinkedStrategy = (withdrawalCredentials, networkName) => {
 const getValidatorType = (withdrawalCredentials) =>
   withdrawalCredentials.slice(0, 4).toLowerCase();
 
+const listLength = (list) => list?.length ?? 0;
+
+const listItem = (list, index) => list.get(index);
+
 const resolveBeaconSlot = ({ slot, epoch }) => {
   if (slot !== undefined && epoch !== undefined) {
     throw new Error("Pass either `slot` or `epoch`, not both");
@@ -170,7 +177,15 @@ async function requestValidatorWithdraw({ pubkey, amount, signer }) {
   await logTxDetails(tx, "requestWithdraw");
 }
 
-async function verifyValidator({ slot, index, ids, dryrun, cred, signer }) {
+async function verifyValidator({
+  slot,
+  index,
+  ids,
+  dryrun,
+  cred,
+  signer,
+  beaconFork,
+}) {
   if (index === undefined && ids === undefined) {
     throw new Error("Pass either --index or --ids");
   }
@@ -190,14 +205,12 @@ async function verifyValidator({ slot, index, ids, dryrun, cred, signer }) {
     return Number(id);
   });
 
-  // Get provider to mainnet or testnet and not a local fork
-  const provider = await getLiveProvider(signer.provider);
-
   const networkName = await getNetworkName();
 
   const { blockView, blockTree, stateView } = await getBeaconBlock(
     slot,
-    networkName
+    networkName,
+    beaconFork
   );
 
   const strategy = await resolveContract(
@@ -239,10 +252,13 @@ async function verifyValidator({ slot, index, ids, dryrun, cred, signer }) {
     cred = "0x020000000000000000000000" + strategy.address.slice(2);
   }
 
-  const nextBlock = blockView.body.executionPayload.blockNumber + 1;
-  const { timestamp: nextBlockTimestamp } = await provider.getBlock(nextBlock);
+  const nextBlockTimestamp = Number(
+    calcBlockTimestamp(BigInt(blockView.slot) + 1n, networkName)
+  );
   log(
-    `Next execution layer block ${nextBlock} has timestamp ${nextBlockTimestamp}`
+    `Next beacon slot ${
+      BigInt(blockView.slot) + 1n
+    } has timestamp ${nextBlockTimestamp}`
   );
 
   const validatorProofs = [];
@@ -308,8 +324,142 @@ async function verifyValidator({ slot, index, ids, dryrun, cred, signer }) {
   }
 }
 
+async function getPendingDeposits(strategy, blockTag = "latest") {
+  const depositCount = await strategy.depositListLength({ blockTag });
+  const deposits = [];
+
+  for (let i = 0; i < Number(depositCount); i++) {
+    const pendingDepositRoot = await strategy.depositList(i, { blockTag });
+    const deposit = await strategy.deposits(pendingDepositRoot, { blockTag });
+    deposits.push({
+      pendingDepositRoot,
+      pubKeyHash: deposit.pubKeyHash,
+      amountGwei: deposit.amountGwei,
+      slot: deposit.slot,
+    });
+  }
+
+  return deposits;
+}
+
+// Legacy deployments have no canonical-root getter. Preserve their deposit IDs.
+async function readPendingDepositRoot(
+  strategy,
+  depositId,
+  blockTag = "latest"
+) {
+  if (!strategy.interface.functions["canonicalPendingDepositRoots(bytes32)"])
+    return depositId;
+  try {
+    return await strategy.canonicalPendingDepositRoots(depositId, { blockTag });
+  } catch (error) {
+    if (error.code !== "CALL_EXCEPTION" || error.data !== "0x") throw error;
+    return depositId;
+  }
+}
+
+// Resolve the canonical root of every tracked deposit, confirming the Gloas child
+// slot once before generating balance or processed-deposit proofs.
+async function resolvePendingDeposits({
+  strategy,
+  deposits,
+  signer,
+  dryrun,
+  beaconFork,
+}) {
+  let anchor;
+  let timestamp;
+  const networkName = await getNetworkName();
+  const resolved = [];
+  for (const deposit of deposits) {
+    const depositId = deposit.pendingDepositRoot;
+    let canonicalRoot = await readPendingDepositRoot(strategy, depositId);
+    let slot = deposit.slot;
+    if (canonicalRoot === ZERO_BYTES32) {
+      if (!anchor) {
+        const latest = await signer.provider.getBlock("latest");
+        timestamp = latest.timestamp;
+        const root = await signer.provider.call({
+          to: addresses.mainnet.beaconRoots,
+          data: defaultAbiCoder.encode(["uint64"], [timestamp]),
+        });
+        anchor = await getBeaconBlock(root, networkName, beaconFork);
+      }
+      const parent = (
+        await getBeaconBlockView(Number(deposit.slot), beaconFork)
+      )?.blockView;
+      if (!parent)
+        throw new Error(`Deposit execution slot ${deposit.slot} not found`);
+      let child;
+      for (
+        let candidate = parent.slot + 1;
+        candidate <= anchor.blockView.slot;
+        ++candidate
+      ) {
+        const block = await getBeaconBlockView(candidate, beaconFork);
+        if (block) {
+          child = block.blockView;
+          break;
+        }
+      }
+      if (!child)
+        throw new Error(
+          `Deposit ${depositId} is waiting for its child beacon block`
+        );
+      if (toHex(child.parentRoot) !== toHex(parent.hashTreeRoot()))
+        throw new Error("Unexpected deposit child parent");
+      const { proof, canonicalRoot: expectedRoot } =
+        await generateDepositSlotProof({
+          parent,
+          child,
+          depositId,
+        });
+      Object.assign(
+        proof,
+        await generateChildRootProof({
+          child,
+          anchor,
+          getBlock: (slot) => getBeaconBlock(slot, networkName, beaconFork),
+          getBlockView: (slot) => getBeaconBlockView(slot, beaconFork),
+        })
+      );
+      slot = child.slot;
+      if (dryrun) {
+        await strategy.callStatic.verifyDepositSlot(
+          depositId,
+          timestamp,
+          proof
+        );
+        console.log(
+          `Deposit ${depositId} child slot verification at slot ${slot}`
+        );
+        console.log({ depositId, timestamp, proof });
+        canonicalRoot = expectedRoot;
+      } else {
+        await logTxDetails(
+          await strategy
+            .connect(signer)
+            .verifyDepositSlot(depositId, timestamp, proof),
+          "verifyDepositSlot"
+        );
+        canonicalRoot = await strategy.canonicalPendingDepositRoots(depositId);
+        if (canonicalRoot !== expectedRoot)
+          throw new Error("Unexpected canonical deposit root");
+      }
+    }
+    resolved.push({
+      pendingDepositRoot: depositId,
+      canonicalRoot,
+      pubKeyHash: deposit.pubKeyHash,
+      amountGwei: deposit.amountGwei,
+      slot,
+    });
+  }
+  return resolved;
+}
+
 // get deposits that have been processed on the beacon chain but not yet validated by the strategy
-async function getProcessedDeposits(pendingDeposits) {
+async function getProcessedDeposits(pendingDeposits, beaconFork) {
   const depositProcessedSlot = (await getSlot()) - 30;
 
   const networkName = await getNetworkName();
@@ -319,7 +469,11 @@ async function getProcessedDeposits(pendingDeposits) {
   );
 
   // Uses the beacon chain data for the beacon block root
-  const { stateView } = await getBeaconBlock(depositProcessedSlot, networkName);
+  const { stateView } = await getBeaconBlock(
+    depositProcessedSlot,
+    networkName,
+    beaconFork
+  );
 
   const pendingDepositMap = {};
 
@@ -331,7 +485,12 @@ async function getProcessedDeposits(pendingDeposits) {
 
   const processedDeposits = [];
   for (const deposit of pendingDeposits) {
-    if (!pendingDepositMap[deposit.pendingDepositRoot]) {
+    if (
+      Number(deposit.slot) < depositProcessedSlot &&
+      (stateView.pendingDeposits.length === 0 ||
+        Number(deposit.slot) < stateView.pendingDeposits.get(0).slot) &&
+      !pendingDepositMap[deposit.canonicalRoot || deposit.pendingDepositRoot]
+    ) {
       processedDeposits.push(deposit);
       console.log(
         `Found a deposit that has been processed on the beacon chain`
@@ -347,16 +506,18 @@ async function getProcessedDeposits(pendingDeposits) {
   return { processedDeposits, depositProcessedSlot };
 }
 
-async function verifyDeposits({ dryrun, signer }) {
+async function verifyDeposits({ dryrun, signer, beaconFork }) {
   const stakingStrategy = await resolveContract(
     "CompoundingStakingStrategyProxy",
     "CompoundingStakingStrategy"
   );
-  const stakingStrategyView = await resolveContract(
-    "CompoundingStakingStrategyView"
-  );
-
-  const pendingDeposits = await stakingStrategyView.getPendingDeposits();
+  const pendingDeposits = await resolvePendingDeposits({
+    strategy: stakingStrategy,
+    deposits: await getPendingDeposits(stakingStrategy),
+    signer,
+    dryrun,
+    beaconFork,
+  });
 
   if (pendingDeposits.length === 0) {
     console.log("No pending deposits found on the strategy");
@@ -364,7 +525,7 @@ async function verifyDeposits({ dryrun, signer }) {
   }
 
   const { processedDeposits, depositProcessedSlot } =
-    await getProcessedDeposits(pendingDeposits);
+    await getProcessedDeposits(pendingDeposits, beaconFork);
 
   /**
    * Deposit verification requires the depositProcessedSlot to be smaller than the
@@ -388,6 +549,7 @@ async function verifyDeposits({ dryrun, signer }) {
       root: deposit.pendingDepositRoot,
       dryrun,
       signer,
+      beaconFork,
     });
   }
 }
@@ -399,6 +561,7 @@ async function verifyDeposit({
   test,
   index: strategyValidatorIndex,
   signer,
+  beaconFork,
 }) {
   const strategy = await resolveContract(
     "CompoundingStakingStrategyProxy",
@@ -408,6 +571,18 @@ async function verifyDeposit({
   let strategyDepositSlot = 0;
   if (!test) {
     const depositData = await strategy.deposits(depositRoot);
+    if (depositData.status !== 1)
+      throw Error(
+        `Deposit with root ${depositRoot} is not Pending. Status: ${depositData.status}`
+      );
+    const [resolvedDeposit] = await resolvePendingDeposits({
+      strategy,
+      deposits: [{ ...depositData, pendingDepositRoot: depositRoot }],
+      signer,
+      dryrun,
+      beaconFork,
+    });
+    strategyDepositSlot = resolvedDeposit.slot;
     log(
       `Found deposit for ${formatUnits(
         depositData.amountGwei,
@@ -422,24 +597,15 @@ async function verifyDeposit({
         `Validator with pub key hash ${depositData.pubKeyHash} is not VERIFIED or ACTIVE. Status: ${strategyValidator.state}`
       );
 
-    const { slot, amountGwei, pubKeyHash, status } = await strategy.deposits(
-      depositRoot
-    );
-    strategyDepositSlot = slot;
-    if (strategyDepositSlot == 0) {
+    const { amountGwei, pubKeyHash } = depositData;
+    if (strategyDepositSlot == 0)
       throw Error(`Failed to find deposit with root ${depositRoot}`);
-    }
     log(
       `Verifying deposit of ${formatUnits(
         amountGwei,
         9
       )} ETH at slot ${strategyDepositSlot} with public key hash ${pubKeyHash}`
     );
-    if (status !== 1) {
-      throw Error(
-        `Deposit with root ${depositRoot} is not Pending. Status: ${status}`
-      );
-    }
 
     strategyValidatorIndex = strategyValidator.index;
   }
@@ -454,7 +620,11 @@ async function verifyDeposit({
 
   // Uses the latest slot if the slot is undefined
   const networkName = await getNetworkName();
-  const depositProcessedBeaconData = await getBeaconBlock(slot, networkName);
+  const depositProcessedBeaconData = await getBeaconBlock(
+    slot,
+    networkName,
+    beaconFork
+  );
   const depositProcessedSlot = depositProcessedBeaconData.blockView.slot;
 
   // if generating unit testing data
@@ -599,6 +769,7 @@ async function verifyBalances({
   test,
   signer,
   slot,
+  beaconFork,
 }) {
   const strategy = test
     ? undefined
@@ -622,7 +793,8 @@ async function verifyBalances({
   const networkName = await getNetworkName();
   const { blockView, blockTree, stateView } = await getBeaconBlock(
     slot,
-    networkName
+    networkName,
+    beaconFork
   );
   const verificationSlot = blockView.slot;
 
@@ -669,20 +841,33 @@ async function verifyBalances({
       pendingDepositProofs.push(proof);
     }
   } else {
-    const pendingDeposits = await strategyView.getPendingDeposits();
+    const pendingDeposits = test
+      ? await strategyView.getPendingDeposits()
+      : await resolvePendingDeposits({
+          strategy,
+          deposits: await getPendingDeposits(strategy),
+          signer,
+          dryrun,
+          beaconFork,
+        });
     // For each of the strategy's pending deposits
     for (const deposit of pendingDeposits) {
       // Find the strategy's deposit in the beacon chain's pending deposits
       let pendingDepositIndex = -1;
       for (let i = 0; i < stateView.pendingDeposits.length; i++) {
         const pd = stateView.pendingDeposits.get(i);
-        if (toHex(pd.hashTreeRoot()) === deposit.pendingDepositRoot) {
+        if (
+          toHex(pd.hashTreeRoot()) ===
+          (deposit.canonicalRoot || deposit.pendingDepositRoot)
+        ) {
           log(
             `Found pending deposit with root ${deposit.pendingDepositRoot} at index ${i}`
           );
           pendingDepositIndex = i;
           pendingDepositIndexes.push(pendingDepositIndex);
-          pendingDepositRoots.push(deposit.pendingDepositRoot);
+          pendingDepositRoots.push(
+            deposit.canonicalRoot || deposit.pendingDepositRoot
+          );
           break;
         }
       }
@@ -971,12 +1156,16 @@ async function getValidator({ slot, epoch, index, pubkey }) {
     } pending withdrawals`
   );
 
+  const executionWithdrawals =
+    blockView.body.executionPayload?.withdrawals ??
+    stateView.payloadExpectedWithdrawals;
+
   console.log(
-    `\n${blockView.body.executionPayload.withdrawals.length} execution payload withdrawals:`
+    `\n${listLength(executionWithdrawals)} execution payload withdrawals:`
   );
   let withdrawals = 0;
-  for (let i = 0; i < blockView.body.executionPayload.withdrawals.length; i++) {
-    const withdrawal = blockView.body.executionPayload.withdrawals.get(i);
+  for (let i = 0; i < listLength(executionWithdrawals); i++) {
+    const withdrawal = listItem(executionWithdrawals, i);
     log(
       `Withdrawal ${withdrawal.index} for validator ${
         withdrawal.validatorIndex
@@ -992,20 +1181,23 @@ async function getValidator({ slot, epoch, index, pubkey }) {
     }
   }
   console.log(
-    `${withdrawals} withdrawals for validator in ${blockView.body.executionPayload.withdrawals.length} withdrawals`
+    `${withdrawals} withdrawals for validator in ${listLength(
+      executionWithdrawals
+    )} withdrawals`
   );
 
+  const executionWithdrawalRequests =
+    blockView.body.executionRequests?.withdrawals ??
+    blockView.body.parentExecutionRequests?.withdrawals;
+
   console.log(
-    `\n${blockView.body.executionRequests.withdrawals.length} execution withdrawal requests:`
+    `\n${listLength(
+      executionWithdrawalRequests
+    )} execution withdrawal requests:`
   );
   let withdrawalRequests = 0;
-  for (
-    let i = 0;
-    i < blockView.body.executionRequests.withdrawals.length;
-    i++
-  ) {
-    const withdrawalRequest =
-      blockView.body.executionRequests.withdrawals.get(i);
+  for (let i = 0; i < listLength(executionWithdrawalRequests); i++) {
+    const withdrawalRequest = listItem(executionWithdrawalRequests, i);
     log(
       `Withdrawal request for validator ${toHex(
         withdrawalRequest.validatorPubkey
@@ -1026,7 +1218,9 @@ async function getValidator({ slot, epoch, index, pubkey }) {
     }
   }
   console.log(
-    `${withdrawalRequests} withdrawal requests on the execution layer found for validator in ${blockView.body.executionRequests.withdrawals.length} requests`
+    `${withdrawalRequests} withdrawal requests on the execution layer found for validator in ${listLength(
+      executionWithdrawalRequests
+    )} requests`
   );
 
   console.log(
@@ -1158,4 +1352,6 @@ module.exports = {
   verifyDeposit,
   verifyDeposits,
   verifyBalances,
+  readPendingDepositRoot,
+  getPendingDeposits,
 };

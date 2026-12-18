@@ -93,7 +93,7 @@ contract DeployManager is Base {
     ///      1. Load existing deployment history into Resolver
     ///      2. Determine the correct script folder based on chain ID
     ///      3. Read all script files from the folder (sorted alphabetically)
-    ///      4. Skip fully completed scripts (via _canSkipDeployFile)
+    ///      4. Skip non-script entries and fully completed scripts (via _canSkipDeployFile)
     ///      5. For each remaining script: compile, deploy, and execute via _runDeployFile()
     ///      6. Save updated deployment history back to JSON
     function run() external virtual {
@@ -111,6 +111,8 @@ contract DeployManager is Base {
             path = string(abi.encodePacked(projectRoot, "/scripts/deploy/base/"));
         } else if (chainId == 999) {
             path = string(abi.encodePacked(projectRoot, "/scripts/deploy/hyperevm/"));
+        } else if (chainId == 560048) {
+            path = string(abi.encodePacked(projectRoot, "/scripts/deploy/hoodi/"));
         } else {
             revert("Unsupported chain");
         }
@@ -121,13 +123,19 @@ contract DeployManager is Base {
         VmSafe.DirEntry[] memory files = vm.readDir(path);
         vm.resumeTracing();
 
-        // Iterate through ALL files, skipping those that are fully complete
+        // Iterate through deployment scripts, ignoring unrelated directory entries
         for (uint256 i; i < files.length; i++) {
-            // Split the full file path by "/" to extract the filename
-            // e.g., "/path/to/scripts/deploy/mainnet/015_UpgradeEthenaARMScript.sol"
-            // ->    ["path", "to", ..., "015_UpgradeEthenaARMScript.sol"]
+            if (files[i].isDir || files[i].isSymlink || !vm.isFile(files[i].path)) continue;
+
+            // Only regular files named <name>.s.sol have deployment script artifacts.
             string[] memory splitted = vm.split(files[i].path, "/");
-            string memory onlyName = vm.split(splitted[splitted.length - 1], ".")[0];
+            string[] memory filenameParts = vm.split(splitted[splitted.length - 1], ".");
+            if (
+                filenameParts.length != 3 || bytes(filenameParts[0]).length == 0
+                    || keccak256(bytes(filenameParts[1])) != keccak256("s")
+                    || keccak256(bytes(filenameParts[2])) != keccak256("sol")
+            ) continue;
+            string memory onlyName = filenameParts[0];
 
             // Skip files that are fully complete (deployed + governance executed)
             if (_canSkipDeployFile(onlyName)) continue;

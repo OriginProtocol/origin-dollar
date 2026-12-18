@@ -22,9 +22,7 @@ abstract contract Unit_CompoundingStakingStrategy_TwentyOneValidators_Shared_Tes
     using stdJson for string;
 
     address internal constant HISTORICAL_STRATEGY_ADDRESS = 0x840081c97256d553A8F234D469D797B9535a3B49;
-    uint256 internal constant DEPOSITS_MAPPING_SLOT = 52;
-    uint256 internal constant DEPOSIT_LIST_DATA_SLOT =
-        0xcfa4bec1d3298408bb5afcfcd9c430549c5b31f8aa5c5848151c0a55f473c34d;
+    uint256 internal constant CANONICAL_DEPOSIT_ROOTS_MAPPING_SLOT = 62;
     uint256 internal constant VALIDATOR_COUNT = 21;
 
     EnhancedBeaconProofs internal enhancedBeaconProofs;
@@ -170,6 +168,7 @@ abstract contract Unit_CompoundingStakingStrategy_TwentyOneValidators_Shared_Tes
         vm.prank(governor);
         compoundingStakingStrategy.stakeEth(stakeData, amountGwei);
         pendingDepositRoot = compoundingStakingStrategy.depositList(compoundingStakingStrategy.depositListLength() - 1);
+        _confirmMockDeposit(pendingDepositRoot);
 
         if (verifyDeposit) {
             _verifyHistoricalDeposit(validatorPosition, pendingDepositRoot);
@@ -326,35 +325,13 @@ abstract contract Unit_CompoundingStakingStrategy_TwentyOneValidators_Shared_Tes
             totals.totalDepositsWei + totals.totalValidatorBalance + totals.ethBalance + totals.wethBalance;
     }
 
-    function _replacePendingDepositRoot(uint256 depositIndex, bytes32 newPendingDepositRoot) internal {
-        bytes32 oldPendingDepositRoot = compoundingStakingStrategy.depositList(depositIndex);
-        bytes32 oldMappingSlot = _depositMappingSlot(oldPendingDepositRoot);
-        bytes32 oldDepositSlot0 = vm.load(address(compoundingStakingStrategy), oldMappingSlot);
-        bytes32 oldDepositSlot1 = vm.load(address(compoundingStakingStrategy), bytes32(uint256(oldMappingSlot) + 1));
-
-        bytes32 depositListElementSlot = bytes32(DEPOSIT_LIST_DATA_SLOT + depositIndex);
-        vm.store(address(compoundingStakingStrategy), depositListElementSlot, newPendingDepositRoot);
-        assertEq(compoundingStakingStrategy.depositList(depositIndex), newPendingDepositRoot);
-
-        bytes32 newMappingSlot = _depositMappingSlot(newPendingDepositRoot);
-        vm.store(address(compoundingStakingStrategy), newMappingSlot, oldDepositSlot0);
-        vm.store(address(compoundingStakingStrategy), bytes32(uint256(newMappingSlot) + 1), oldDepositSlot1);
-
-        assertEq(vm.load(address(compoundingStakingStrategy), newMappingSlot), oldDepositSlot0);
-        assertEq(vm.load(address(compoundingStakingStrategy), bytes32(uint256(newMappingSlot) + 1)), oldDepositSlot1);
-    }
-
     function replaceHistoricalPendingDepositRoot(uint256 depositIndex) external {
         require(msg.sender == address(this), "only self");
-        _replacePendingDepositRoot(depositIndex, historicalPendingDepositRoots[depositIndex]);
-    }
-
-    function _depositMappingSlot(bytes32 pendingDepositRoot) internal pure returns (bytes32 mappingSlot) {
-        assembly {
-            mstore(0x00, pendingDepositRoot)
-            mstore(0x20, DEPOSITS_MAPPING_SLOT)
-            mappingSlot := keccak256(0x00, 0x40)
-        }
+        // These fixtures use real historical pending-deposit roots. Seed the
+        // canonical root mapping while preserving the strategy's stable deposit ID.
+        bytes32 depositId = compoundingStakingStrategy.depositList(depositIndex);
+        bytes32 mappingSlot = keccak256(abi.encode(depositId, CANONICAL_DEPOSIT_ROOTS_MAPPING_SLOT));
+        vm.store(address(compoundingStakingStrategy), mappingSlot, historicalPendingDepositRoots[depositIndex]);
     }
 
     function _historicalDepositAmountGwei(uint256 validatorPosition) internal view returns (uint64) {
