@@ -296,8 +296,8 @@ library GovHelper {
         if (state == IGovernance.ProposalState.Pending) {
             log.info("Waiting for voting period...");
             // Fast-forward past the voting delay
-            _rollWithoutBlockhashBackfill(block.number + governance.votingDelay() + 1);
-            vm.warp(block.timestamp + 1 minutes);
+            _rollWithoutBlockhashBackfill(vm.getBlockNumber() + governance.votingDelay() + 1);
+            vm.warp(vm.getBlockTimestamp() + 1 minutes);
 
             state = governance.state(proposalId);
         }
@@ -311,7 +311,7 @@ library GovHelper {
 
             // Fast-forward past the voting period end
             _rollWithoutBlockhashBackfill(governance.proposalDeadline(proposalId) + 20);
-            vm.warp(block.timestamp + 2 days);
+            vm.warp(vm.getBlockTimestamp() + 2 days);
             log.success("Vote cast");
 
             state = governance.state(proposalId);
@@ -333,7 +333,7 @@ library GovHelper {
             log.info("Executing proposal...");
             // Fast-forward past the timelock delay
             uint256 propEta = governance.proposalEta(proposalId);
-            _rollWithoutBlockhashBackfill(block.number + 10);
+            _rollWithoutBlockhashBackfill(vm.getBlockNumber() + 10);
             vm.warp(propEta + 20);
 
             // Execute the proposal actions
@@ -420,7 +420,7 @@ library GovHelper {
 
         if (!timelock.isOperationReady(opId)) {
             vm.warp(timelock.getTimestamp(opId) + 1);
-            vm.roll(block.number + 2);
+            vm.roll(vm.getBlockNumber() + 2);
         }
 
         log.info("Executing timelock operation on fork...");

@@ -2,6 +2,7 @@
 pragma solidity ^0.8.0;
 
 import {Test} from "forge-std/Test.sol";
+import {$001_FreshStaking} from "scripts/deploy/hoodi/001_FreshStaking.s.sol";
 import {Resolver} from "scripts/deploy/helpers/Resolver.sol";
 import {State} from "scripts/deploy/helpers/DeploymentTypes.sol";
 
@@ -25,7 +26,9 @@ contract FreshHoodiDeploymentTest is Test {
         address registry = address(uint160(uint256(keccak256("Resolver"))));
         vm.etch(registry, vm.getDeployedCode("Resolver.sol:Resolver"));
         Resolver(registry).setState(State.FORK_TEST);
-        script = IFreshHoodiScript(vm.deployCode("001_FreshStaking.s.sol:$001_FreshStaking"));
+        // The script import ensures a clean forge test builds the deployment artifact.
+        script =
+            IFreshHoodiScript(vm.deployCode(string.concat("001_FreshStaking.s.sol:", type($001_FreshStaking).name)));
     }
 
     function test_freshDeploymentRejectsInvalidConfigThenHandsOffMintsAndAllocates() public {

@@ -22,8 +22,11 @@ interface ISafeModules {
 }
 
 /// @dev Runs a freshly deployed module on the live OUSD v4 liquidity Safe and the live, fee-0
-///      OUSD/USDe pool, configured as the 010 deploy script does. The Safe and the position only
+///      OUSD/USDe pool, configured as the 010 deploy script does. The Safe and the pool only
 ///      exist from block 26181117, so the suite skips on older fork pins.
+///      The tests take over the [0, 5] position of module 008 (457273) while the Safe owns it.
+///      The live module burned it on 2026-10-20 and exposes no getter for the position Talos holds
+///      now, so on later pins setUp seeds the Safe position to take over.
 abstract contract Fork_Mainnet_UniswapV4LiquidityModule_Shared_Test is BaseFork {
     //////////////////////////////////////////////////////
     /// --- CONSTANTS
@@ -33,9 +36,17 @@ abstract contract Fork_Mainnet_UniswapV4LiquidityModule_Shared_Test is BaseFork 
     uint256 internal constant AMOUNT0_MAX = 100_000e18;
     uint256 internal constant MAX_PER_DAY = 200_000e18;
     uint128 internal constant RESET_AMOUNT = 100e18;
+    /// @dev Uniswap v4 PoolManager storage (v4-core StateLibrary): `pools` mapping slot, then the
+    ///      offsets of `liquidity` and of the `ticks` mapping inside a Pool.State.
     uint256 internal constant POOLS_SLOT = 6;
+    uint256 internal constant LIQUIDITY_OFFSET = 3;
+    uint256 internal constant TICKS_OFFSET = 4;
     /// @dev ~20k OUSD on one tick.
     uint128 internal constant ONE_TICK_LIQUIDITY = 400_000_000e18;
+    /// @dev Range of the seeded position: five ticks, as the 008 position had, one tick above
+    ///      the [4, 5] target so the takeover moves the range.
+    int24 internal constant SEED_TICK_LOWER = 5;
+    int24 internal constant SEED_TICK_UPPER = 10;
 
     //////////////////////////////////////////////////////
     /// --- CONTRACTS
@@ -77,7 +88,6 @@ abstract contract Fork_Mainnet_UniswapV4LiquidityModule_Shared_Test is BaseFork 
         safe = Mainnet.ousdV4LiquiditySafe;
         key = PoolKey({currency0: address(ousd), currency1: address(usde), fee: 0, tickSpacing: 1, hooks: address(0)});
         poolId = keccak256(abi.encode(key));
-        tokenId = Mainnet.ousdUsdeV4PositionId;
 
         module = IUniswapV4LiquidityModule(
             vm.deployCode(
@@ -101,6 +111,14 @@ abstract contract Fork_Mainnet_UniswapV4LiquidityModule_Shared_Test is BaseFork 
         trader = new V4Swapper(address(poolManager));
         deal(address(usde), address(trader), 1_000_000e18);
 
+        // The Safe position to take over. Once 457273 is burned: OUSD only, with the liquidity
+        // of the 008 position (~20k OUSD over five ticks).
+        if (_isSafePosition(Mainnet.ousdUsdeV4PositionId)) {
+            tokenId = Mainnet.ousdUsdeV4PositionId;
+        } else {
+            tokenId = _rebalance(SEED_TICK_LOWER, SEED_TICK_UPPER, Mainnet.ousdUsdeV4PositionLiquidity);
+        }
+
         label();
     }
 
@@ -111,13 +129,18 @@ abstract contract Fork_Mainnet_UniswapV4LiquidityModule_Shared_Test is BaseFork 
     /// @dev What Talos sends: burn the current position, reset the price down to the new range
     ///      bottom when it sits above it, mint OUSD only on [lower, lower + 1].
     function _rebalance(int24 tickLower, uint128 liquidity) internal returns (uint256 newTokenId) {
+        newTokenId = _rebalance(tickLower, tickLower + 1, liquidity);
+    }
+
+    /// @dev Same, on [lower, upper]. Burns nothing while `tokenId` is 0.
+    function _rebalance(int24 tickLower, int24 tickUpper, uint128 liquidity) internal returns (uint256 newTokenId) {
         uint160 limit = _sqrtPriceAtTick(tickLower);
         (uint160 price,) = _slot0();
         IUniswapV4LiquidityModule.RebalanceParams memory p;
         p.key = key;
         p.tokenId = tokenId;
         p.tickLower = tickLower;
-        p.tickUpper = tickLower + 1;
+        p.tickUpper = tickUpper;
         p.liquidity = liquidity;
         p.amount0Max = uint128(AMOUNT0_MAX);
         p.resetZeroForOne = true;
@@ -131,6 +154,40 @@ abstract contract Fork_Mainnet_UniswapV4LiquidityModule_Shared_Test is BaseFork 
     /// @dev A user sells USDe for OUSD, the flow the position exists for.
     function _sellUsde(uint256 amount) internal returns (uint256 ousdOut) {
         ousdOut = trader.swap(key, false, amount);
+    }
+
+    /// @dev A seller buys every OUSD priced below `tick`: an exact-in USDe sale capped at the
+    ///      tick's price. A live position the tests cannot take over (Talos's, whose id only logs
+    ///      give) may sit there; once bought out, it no longer fills the sales the tests measure.
+    function _liftPriceTo(int24 tick) internal {
+        uint160 limit = _sqrtPriceAtTick(tick);
+        (uint160 price,) = _slot0();
+        if (price >= limit) return;
+        trader.swap(key, false, usde.balanceOf(address(trader)), limit);
+        (price,) = _slot0();
+        assertEq(price, limit, "the trader holds enough USDe to lift the price to the tick");
+    }
+
+    /// @dev Liquidity in range just above `tick`'s price: the active liquidity, plus the
+    ///      `liquidityNet` of `tick` while the price has not crossed it yet.
+    function _liquidityAbove(int24 tick) internal view returns (uint128 liquidity) {
+        uint256 stateSlot = uint256(keccak256(abi.encode(poolId, POOLS_SLOT)));
+        liquidity = uint128(uint256(poolManager.extsload(bytes32(stateSlot + LIQUIDITY_OFFSET))));
+        (, int24 current) = _slot0();
+        if (current < tick) {
+            bytes32 info = poolManager.extsload(keccak256(abi.encode(int256(tick), stateSlot + TICKS_OFFSET)));
+            // TickInfo packs liquidityGross in the low 128 bits and liquidityNet in the high ones.
+            int128 net = int128(int256(uint256(info)) >> 128);
+            liquidity = uint128(int128(liquidity) + net);
+        }
+    }
+
+    function _isSafePosition(uint256 id) internal view returns (bool) {
+        try positionManager.ownerOf(id) returns (address owner) {
+            return owner == safe;
+        } catch {
+            return false;
+        }
     }
 
     function _slot0() internal view returns (uint160 sqrtPriceX96, int24 tick) {

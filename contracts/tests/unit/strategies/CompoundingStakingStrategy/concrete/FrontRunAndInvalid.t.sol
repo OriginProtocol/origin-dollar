@@ -42,7 +42,7 @@ contract Unit_Concrete_CompoundingStakingStrategy_FrontRunAndInvalid_Test is
         uint256 lastVerifiedBefore = compoundingStakingStrategy.lastVerifiedEthBalance();
 
         // Verify validator with attacker's credentials
-        uint64 nextBlockTimestamp = uint64(block.timestamp);
+        uint64 nextBlockTimestamp = uint64(vm.getBlockTimestamp());
         uint40 validatorIndex = uint40(testValidators[3].index);
 
         vm.expectEmit(true, false, false, false);
@@ -77,7 +77,7 @@ contract Unit_Concrete_CompoundingStakingStrategy_FrontRunAndInvalid_Test is
         bytes32 wrongTypeCredentials =
             bytes32(abi.encodePacked(bytes1(0x01), bytes11(0), address(compoundingStakingStrategy)));
 
-        uint64 nextBlockTimestamp = uint64(block.timestamp);
+        uint64 nextBlockTimestamp = uint64(vm.getBlockTimestamp());
         uint40 validatorIndex = uint40(testValidators[3].index);
 
         vm.expectEmit(true, false, false, false);
@@ -101,7 +101,7 @@ contract Unit_Concrete_CompoundingStakingStrategy_FrontRunAndInvalid_Test is
         bytes32 malformedCredentials =
             bytes32(abi.encodePacked(bytes1(0x02), bytes1(0x01), bytes10(0), address(compoundingStakingStrategy)));
 
-        uint64 nextBlockTimestamp = uint64(block.timestamp);
+        uint64 nextBlockTimestamp = uint64(vm.getBlockTimestamp());
         uint40 validatorIndex = uint40(testValidators[3].index);
 
         vm.expectEmit(true, false, false, false);
@@ -124,7 +124,7 @@ contract Unit_Concrete_CompoundingStakingStrategy_FrontRunAndInvalid_Test is
 
         // Verify validator with wrong credentials -> INVALID, deposit removed
         bytes32 attackerCredentials = bytes32(abi.encodePacked(bytes1(0x02), bytes11(0), josh));
-        uint64 nextBlockTimestamp = uint64(block.timestamp);
+        uint64 nextBlockTimestamp = uint64(vm.getBlockTimestamp());
         uint40 validatorIndex = uint40(testValidators[3].index);
 
         compoundingStakingStrategy.verifyValidator(
@@ -154,7 +154,7 @@ contract Unit_Concrete_CompoundingStakingStrategy_FrontRunAndInvalid_Test is
 
         // Verify with wrong credentials -> INVALID
         bytes32 attackerCredentials = bytes32(abi.encodePacked(bytes1(0x02), bytes11(0), josh));
-        uint64 nextBlockTimestamp = uint64(block.timestamp);
+        uint64 nextBlockTimestamp = uint64(vm.getBlockTimestamp());
         uint40 validatorIndex = uint40(testValidators[3].index);
 
         compoundingStakingStrategy.verifyValidator(

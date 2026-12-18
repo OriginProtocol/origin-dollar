@@ -27,9 +27,8 @@ contract Fork_Concrete_BaseFeeBridgeModule_RedeemAndBridge_Test is Fork_Base_Bas
         assertEq(vault.withdrawalRequests(module.pendingRequestId()).withdrawer, safe);
 
         skip(vault.withdrawalClaimDelay());
-        // Most of the vault's idle WETH is reserved for earlier claimable requests, so the queue
-        // may not cover this one on the live fork. Top the vault up as a mint would.
-        deal(address(weth), address(vault), weth.balanceOf(address(vault)) + AMOUNT);
+        // The live queue can be short of WETH for earlier requests as well as this one.
+        _fundWithdrawalQueue();
         uint256 ethBefore = safe.balance;
         uint256 fee = module.bridgeFee(AMOUNT);
 
@@ -47,7 +46,7 @@ contract Fork_Concrete_BaseFeeBridgeModule_RedeemAndBridge_Test is Fork_Base_Bas
         vm.prank(operator);
         module.requestWithdrawal(AMOUNT);
         skip(vault.withdrawalClaimDelay());
-        deal(address(weth), address(vault), weth.balanceOf(address(vault)) + AMOUNT);
+        _fundWithdrawalQueue();
 
         vm.deal(safe, 0);
         uint256 fee = module.bridgeFee(AMOUNT);

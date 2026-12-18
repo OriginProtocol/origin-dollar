@@ -24,6 +24,10 @@ ignored_error_codes = [
 ]
 ignored_warnings_from = ["contracts/mocks", "tests/mocks"]
 ffi = true
+# Since forge 1.10, a fork test caps every top-level call at the forked block's gas limit. The smoke
+# setUp applies all pending deploy scripts in one DeployManager.run() call, which needs more than a
+# mainnet or Base block. Forge 1.8 had no such cap: keep it that way.
+disable_block_gas_limit = true
 fs_permissions = [
   { access = "read-write", path = "./build" },
   { access = "read-write", path = "./out" },

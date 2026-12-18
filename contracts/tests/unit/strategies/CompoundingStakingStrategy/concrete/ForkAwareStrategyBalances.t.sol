@@ -100,14 +100,14 @@ contract Unit_Concrete_CompoundingStakingStrategy_ForkAwareStrategyBalances_Test
         vm.deal(address(compoundingStakingStrategy), 2 ether);
         vm.warp(timestamp + SLOT_DURATION);
         (bytes32 nextParentRoot, BalanceProofs memory proofs) = _snapshotProofs(slot, true);
-        mockBeaconRootsContract.setBeaconRoot(block.timestamp, nextParentRoot);
+        mockBeaconRootsContract.setBeaconRoot(vm.getBlockTimestamp(), nextParentRoot);
         _snapBalances();
         compoundingStakingStrategy.verifyBalances(proofs, _emptyPendingDepositProofs(0));
 
         assertEq(
             compoundingStakingStrategy.lastVerifiedEthBalance(), uint256(VALIDATOR_BALANCE_GWEI) * 1 gwei + 2 ether
         );
-        assertEq(compoundingStakingStrategy.lastVerifiedBalanceTimestamp(), block.timestamp);
+        assertEq(compoundingStakingStrategy.lastVerifiedBalanceTimestamp(), vm.getBlockTimestamp());
     }
 
     function test_verifyBalances_RevertWhen_preUpgradeSnapshotFollowedMissingExecutionSlot() public {
@@ -153,14 +153,14 @@ contract Unit_Concrete_CompoundingStakingStrategy_ForkAwareStrategyBalances_Test
         // The activation block references a legacy parent. Verify the snapshot
         // after activation to ensure the current timestamp cannot change its fork.
         vm.warp(BEACON_GENESIS_TIMESTAMP + 12 * ACTIVATION_SLOT);
-        mockBeaconRootsContract.setBeaconRoot(block.timestamp, blockRoot);
+        mockBeaconRootsContract.setBeaconRoot(vm.getBlockTimestamp(), blockRoot);
         // The activation block still anchors a legacy parent. Its snapshot
         // and proofs remain valid even if the preceding slot was missed.
         vm.mockCallRevert(
-            address(mockBeaconRootsContract), abi.encode(uint64(block.timestamp) - SLOT_DURATION), bytes("")
+            address(mockBeaconRootsContract), abi.encode(uint64(vm.getBlockTimestamp()) - SLOT_DURATION), bytes("")
         );
         uint64 timestamp = _snapBalances();
-        vm.warp(block.timestamp + 12);
+        vm.warp(vm.getBlockTimestamp() + 12);
         uint256 previousBalance = compoundingStakingStrategy.lastVerifiedEthBalance();
 
         vm.expectRevert("Invalid balance proof");
@@ -178,7 +178,7 @@ contract Unit_Concrete_CompoundingStakingStrategy_ForkAwareStrategyBalances_Test
     function test_verifyBalances_firstGloasSlotAfterDelay() public {
         (bytes32 blockRoot, BalanceProofs memory balanceProofs) = _snapshotProofs(ACTIVATION_SLOT + 31, true);
         vm.warp(BEACON_GENESIS_TIMESTAMP + 12 * (ACTIVATION_SLOT + 32));
-        mockBeaconRootsContract.setBeaconRoot(block.timestamp, blockRoot);
+        mockBeaconRootsContract.setBeaconRoot(vm.getBlockTimestamp(), blockRoot);
         _snapBalances();
         compoundingStakingStrategy.verifyBalances(balanceProofs, _emptyPendingDepositProofs(0));
         assertEq(compoundingStakingStrategy.lastVerifiedEthBalance(), uint256(VALIDATOR_BALANCE_GWEI) * 1 gwei);
@@ -187,7 +187,7 @@ contract Unit_Concrete_CompoundingStakingStrategy_ForkAwareStrategyBalances_Test
     function test_verifyBalances_RevertWhen_transitionDelay() public {
         (bytes32 blockRoot, BalanceProofs memory balanceProofs) = _snapshotProofs(ACTIVATION_SLOT, true);
         vm.warp(BEACON_GENESIS_TIMESTAMP + 12 * (ACTIVATION_SLOT + 1));
-        mockBeaconRootsContract.setBeaconRoot(block.timestamp, blockRoot);
+        mockBeaconRootsContract.setBeaconRoot(vm.getBlockTimestamp(), blockRoot);
         _snapBalances();
 
         vm.expectRevert("Gloas transition delay");
@@ -199,7 +199,7 @@ contract Unit_Concrete_CompoundingStakingStrategy_ForkAwareStrategyBalances_Test
         // Every slot during the transition could be missed. The first execution
         // block after the delay can still authenticate a legacy beacon parent.
         vm.warp(BEACON_GENESIS_TIMESTAMP + 12 * (ACTIVATION_SLOT + 32));
-        mockBeaconRootsContract.setBeaconRoot(block.timestamp, blockRoot);
+        mockBeaconRootsContract.setBeaconRoot(vm.getBlockTimestamp(), blockRoot);
         _snapBalances();
 
         vm.expectRevert("Invalid balance container proof");
@@ -297,7 +297,7 @@ contract Unit_Concrete_CompoundingStakingStrategy_ForkAwareStrategyBalances_Test
             BALANCES_CONTAINER_GINDEX, balanceProofs.balancesContainerRoot, balanceProofs.balancesContainerProof
         );
         vm.warp(timestamp + 12);
-        mockBeaconRootsContract.setBeaconRoot(block.timestamp, snapshotRoot);
+        mockBeaconRootsContract.setBeaconRoot(vm.getBlockTimestamp(), snapshotRoot);
         _snapBalances();
         compoundingStakingStrategy.verifyBalances(balanceProofs, _emptyPendingDepositProofs(0));
         assertEq(compoundingStakingStrategy.lastVerifiedEthBalance(), uint256(VALIDATOR_BALANCE_GWEI) * 2 gwei);
@@ -336,20 +336,22 @@ contract Unit_Concrete_CompoundingStakingStrategy_ForkAwareStrategyBalances_Test
         // The snapshot contains only validator zero. Index one in the same
         // packed balance chunk is padding at this point.
         (bytes32 snapshotRoot, BalanceProofs memory proofs) = _snapshotProofs(CHILD_SLOT + 1, true);
-        mockBeaconRootsContract.setBeaconRoot(block.timestamp, snapshotRoot);
+        mockBeaconRootsContract.setBeaconRoot(vm.getBlockTimestamp(), snapshotRoot);
         _snapBalances();
         uint256 priorBalance = compoundingStakingStrategy.lastVerifiedEthBalance();
         uint64 priorTimestamp = compoundingStakingStrategy.lastVerifiedBalanceTimestamp();
 
         // Validator one becomes verifiable using a later beacon block.
-        vm.warp(block.timestamp + SLOT_DURATION);
+        vm.warp(vm.getBlockTimestamp() + SLOT_DURATION);
         bytes32 pubKeyHash = testValidators[1].publicKeyHash;
         bytes32 credentials = _withdrawalCredentialsBytes32();
         bytes memory validatorProof = new bytes(_depth(VALIDATOR_1_PUBKEY_GINDEX) * 32);
         _setWitness(validatorProof, 0, credentials);
         bytes32 validatorRoot = _rootFromProof(VALIDATOR_1_PUBKEY_GINDEX, pubKeyHash, validatorProof);
-        mockBeaconRootsContract.setBeaconRoot(block.timestamp, validatorRoot);
-        compoundingStakingStrategy.verifyValidator(uint64(block.timestamp), 1, pubKeyHash, credentials, validatorProof);
+        mockBeaconRootsContract.setBeaconRoot(vm.getBlockTimestamp(), validatorRoot);
+        compoundingStakingStrategy.verifyValidator(
+            uint64(vm.getBlockTimestamp()), 1, pubKeyHash, credentials, validatorProof
+        );
 
         BalanceProofs memory both = _emptyBalanceProofs(2);
         both.balancesContainerRoot = proofs.balancesContainerRoot;
@@ -398,7 +400,7 @@ contract Unit_Concrete_CompoundingStakingStrategy_ForkAwareStrategyBalances_Test
             PENDING_DEPOSITS_CONTAINER_GINDEX,
             depositProofs.pendingDepositContainerRoot
         );
-        mockBeaconRootsContract.setBeaconRoot(block.timestamp, blockRoot);
+        mockBeaconRootsContract.setBeaconRoot(vm.getBlockTimestamp(), blockRoot);
         _snapBalances();
 
         vm.expectRevert("Deposit slot unverified");

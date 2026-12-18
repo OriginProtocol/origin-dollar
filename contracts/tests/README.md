@@ -128,16 +128,29 @@ When a function returns a struct, access fields directly instead of tuple-destru
 + uint128 claimable = ousdVault.withdrawalQueueMetadata().claimable;
 ```
 
-### Gotcha: Rebuild Contracts Before Running Tests
+### Gotcha: What `forge test` Compiles
 
-Because `vm.deployCode` loads from compiled artifacts and the contract source is not in the test's dependency tree, `forge test` alone will **not** recompile modified contracts. If you change a contract and only run tests, your tests will silently use the stale artifact.
+`forge test` compiles `contracts/` and the tests it runs, and recompiles whatever changed since the last build: a modified contract is picked up even though tests only reach it through `vm.deployCode`.
 
-Always rebuild explicitly after modifying contract source:
+It does not compile the deploy scripts. Smoke tests load them from `out/` through `DeployManager`, so build them first (`make test-smoke-*` and CI do):
 
 ```bash
-forge build contracts/
-forge test ...
+forge build scripts/deploy/
+forge test --mp 'tests/smoke/mainnet/**'
 ```
+
+These bare commands use solc (`solc_version` in `foundry.toml`), while `make build*`, `make test*` and CI use Solar. Add `--use solar:<version>` (pinned as `SOLAR` in the `Makefile`) to get Solar. A test can therefore pass with a bare command and fail in CI. The usual cause is a clock read after a warp, see below: `make lint-forge` reports it.
+
+### Gotcha: Read the Clock Through Cheatcodes
+
+The `make` targets and CI compile tests with Solar. Within one function, Solar reuses the result of an earlier `block.timestamp` or `block.number` read, so a read that follows `vm.warp`, `vm.roll` or `skip` can return the value from before the jump:
+
+```solidity
+vm.warp(block.timestamp + 1 days);
+vm.warp(block.timestamp + 1 days); // Solar: same timestamp as the line above, the clock moved one day only
+```
+
+In tests and deploy scripts, read the clock with `vm.getBlockTimestamp()` and `vm.getBlockNumber()`. `make lint-forge` reports every read that can go stale, and CI runs it. Contracts under `contracts/` (mocks included) keep `block.timestamp`: they run in their own call and see the current value.
 
 ### Interface Maintenance
 

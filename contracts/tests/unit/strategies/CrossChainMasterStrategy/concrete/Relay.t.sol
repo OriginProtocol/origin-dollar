@@ -21,7 +21,7 @@ contract Unit_Concrete_CrossChainMasterStrategy_Relay_Test is Unit_CrossChainMas
     }
 
     function test_relay_RevertWhen_invalidCCTPVersion() public {
-        bytes memory msg_ = CrossChainStrategyHelper.encodeBalanceCheckMessage(1, 0, false, block.timestamp);
+        bytes memory msg_ = CrossChainStrategyHelper.encodeBalanceCheckMessage(1, 0, false, vm.getBlockTimestamp());
 
         cctpMessageTransmitterMock.sendMessage(
             0, // destination mainnet, so source=6=peerDomainID
@@ -36,7 +36,7 @@ contract Unit_Concrete_CrossChainMasterStrategy_Relay_Test is Unit_CrossChainMas
     }
 
     function test_relay_RevertWhen_unexpectedRecipient() public {
-        bytes memory msg_ = CrossChainStrategyHelper.encodeBalanceCheckMessage(1, 0, false, block.timestamp);
+        bytes memory msg_ = CrossChainStrategyHelper.encodeBalanceCheckMessage(1, 0, false, vm.getBlockTimestamp());
 
         cctpMessageTransmitterMock.sendMessage(
             0,
@@ -51,7 +51,7 @@ contract Unit_Concrete_CrossChainMasterStrategy_Relay_Test is Unit_CrossChainMas
     }
 
     function test_relay_RevertWhen_incorrectSender() public {
-        bytes memory msg_ = CrossChainStrategyHelper.encodeBalanceCheckMessage(1, 0, false, block.timestamp);
+        bytes memory msg_ = CrossChainStrategyHelper.encodeBalanceCheckMessage(1, 0, false, vm.getBlockTimestamp());
 
         cctpMessageTransmitterMock.sendMessage(
             0,
@@ -68,7 +68,7 @@ contract Unit_Concrete_CrossChainMasterStrategy_Relay_Test is Unit_CrossChainMas
     }
 
     function test_relay_RevertWhen_unknownSourceDomain() public {
-        bytes memory msg_ = CrossChainStrategyHelper.encodeBalanceCheckMessage(1, 0, false, block.timestamp);
+        bytes memory msg_ = CrossChainStrategyHelper.encodeBalanceCheckMessage(1, 0, false, vm.getBlockTimestamp());
 
         // Destination = 6 causes mock to set sourceDomain = 0, but master expects peerDomainID = 6
         cctpMessageTransmitterMock.sendMessage(
@@ -98,7 +98,7 @@ contract Unit_Concrete_CrossChainMasterStrategy_Relay_Test is Unit_CrossChainMas
 
         // Simulate the withdrawal confirmation token transfer arriving
         bytes memory balanceCheckMsg =
-            CrossChainStrategyHelper.encodeBalanceCheckMessage(nonce, 4000e6, true, block.timestamp);
+            CrossChainStrategyHelper.encodeBalanceCheckMessage(nonce, 4000e6, true, vm.getBlockTimestamp());
         bytes memory burnBody = _buildBurnMessageBody(1000e6, balanceCheckMsg);
         _mintUsdc(address(cctpMessageTransmitterMock), 1000e6);
 
@@ -161,7 +161,7 @@ contract Unit_Concrete_CrossChainMasterStrategy_Relay_Test is Unit_CrossChainMas
     }
 
     function _buildValidOriginMessage() internal view returns (bytes memory) {
-        bytes memory payload = CrossChainStrategyHelper.encodeBalanceCheckMessage(1, 0, false, block.timestamp);
+        bytes memory payload = CrossChainStrategyHelper.encodeBalanceCheckMessage(1, 0, false, vm.getBlockTimestamp());
         return abi.encodePacked(
             uint32(1), // CCTP version
             uint32(6), // sourceDomain = peerDomainID
