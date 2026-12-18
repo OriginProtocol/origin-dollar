@@ -1,5 +1,11 @@
 const { expect } = require("chai");
-const { resolveKmsRelayerId } = require("../../utils/signersStandalone");
+const { DirectKmsTransactionSigner } = require("@lastdotnet/purrikey");
+const {
+  createKmsSigner,
+  resolveKmsRelayerId,
+} = require("../../utils/signersStandalone");
+
+const provider = { _isProvider: true };
 
 describe("Dedicated Hoodi signer", () => {
   let previous;
@@ -27,5 +33,23 @@ describe("Dedicated Hoodi signer", () => {
     expect(
       resolveKmsRelayerId({ chainId: 1, relayerId: "production-key" })
     ).to.equal("production-key");
+  });
+  it("defers the missing testnet key error until something signs", async () => {
+    delete process.env.HOODI_KMS_RELAYER_ID;
+    const signer = createKmsSigner({ chainId: 560048 }, provider);
+    expect(signer.provider).to.equal(provider);
+    let error;
+    try {
+      await signer.getAddress();
+    } catch (e) {
+      error = e;
+    }
+    expect(error.message).to.include("HOODI_KMS_RELAYER_ID");
+  });
+  it("builds a KMS signer once the testnet key is set", () => {
+    process.env.HOODI_KMS_RELAYER_ID = "hoodi-test-key";
+    expect(createKmsSigner({ chainId: 560048 }, provider)).to.be.instanceOf(
+      DirectKmsTransactionSigner
+    );
   });
 });
