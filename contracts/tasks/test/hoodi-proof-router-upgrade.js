@@ -47,8 +47,12 @@ function loadAction() {
     }),
     LEGACY_BEACON_PROOFS: async () => "legacy",
     GLOAS_BEACON_PROOFS: async () => "gloas",
-    verifierForTimestamp: async (timestamp) =>
-      timestamp === 0 ? "legacy" : "gloas",
+    verifierForTimestamp: async (timestamp) => {
+      if (timestamp <= ACTIVATION) return "legacy";
+      if (timestamp < ACTIVATION + 384)
+        throw new Error("Gloas transition delay");
+      return "gloas";
+    },
   };
   const byName = {
     CompoundingStakingStrategyProxy: strategy,
@@ -165,6 +169,30 @@ describe("Hoodi fork router upgrade", () => {
       action,
       context,
       "Unexpected Hoodi strategy configuration"
+    );
+    expect(upgrades).to.deep.equal([]);
+  });
+
+  it("rejects a router that switches to Gloas before activation", async () => {
+    const { action, upgrades, router } = loadAction();
+    router.verifierForTimestamp = async (timestamp) =>
+      timestamp === 0 ? "legacy" : "gloas";
+    await expectFailure(
+      action,
+      context,
+      "Unexpected Hoodi proof router configuration"
+    );
+    expect(upgrades).to.deep.equal([]);
+  });
+
+  it("rejects a router without the transition delay", async () => {
+    const { action, upgrades, router } = loadAction();
+    router.verifierForTimestamp = async (timestamp) =>
+      timestamp <= ACTIVATION ? "legacy" : "gloas";
+    await expectFailure(
+      action,
+      context,
+      "Unexpected Hoodi proof router configuration"
     );
     expect(upgrades).to.deep.equal([]);
   });

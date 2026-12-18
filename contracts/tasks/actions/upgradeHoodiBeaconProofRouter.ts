@@ -26,6 +26,15 @@ const routerAbi = [
 
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
+const reverts = async (call: Promise<unknown>) => {
+  try {
+    await call;
+    return false;
+  } catch {
+    return true;
+  }
+};
+
 action({
   name: "upgradeHoodiBeaconProofRouter",
   chains: [560048],
@@ -74,6 +83,13 @@ action({
       !same(await selector.LEGACY_BEACON_PROOFS(), legacy.address) ||
       same(gloas, legacy.address) ||
       !same(await selector.verifierForTimestamp(0), legacy.address) ||
+      !same(
+        await selector.verifierForTimestamp(HOODI_GLAMSTERDAM_TIMESTAMP),
+        legacy.address
+      ) ||
+      !(await reverts(
+        selector.verifierForTimestamp(HOODI_GLAMSTERDAM_TIMESTAMP + 1)
+      )) ||
       !same(
         await selector.verifierForTimestamp(
           HOODI_GLAMSTERDAM_TIMESTAMP + GLOAS_TRANSITION_DELAY

@@ -148,9 +148,10 @@ Signed with the dedicated Hoodi KMS key (`HOODI_KMS_RELAYER_ID`); Hoodi never fa
 `upgradeHoodiBeaconProofRouter` reads the router from the implementation's
 `BEACON_PROOFS()` and checks, before sending anything, that the signer is the
 strategy governor, that both strategy and implementation point at the recorded
-vault, that the router's legacy verifier is the recorded `BeaconProofs`, and
-that it switches to a distinct Gloas verifier one epoch after the Glamsterdam
-activation timestamp. The upgrade calls `assertNoPendingDeposits()` and is safe
+vault, that the router's legacy verifier is the recorded `BeaconProofs` and is
+selected up to the Glamsterdam activation timestamp, that the router reverts
+one second after activation, and that it switches to a distinct Gloas verifier
+one epoch after activation. The upgrade calls `assertNoPendingDeposits()` and is safe
 to retry.
 
 ### CoW harvester parameters
