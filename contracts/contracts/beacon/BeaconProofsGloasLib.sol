@@ -4,6 +4,7 @@ pragma solidity ^0.8.0;
 import { BeaconProofsLib } from "./BeaconProofsLib.sol";
 import { Merkle } from "./Merkle.sol";
 import { Endian } from "./Endian.sol";
+import { IBeaconProofsDeposits } from "../interfaces/IBeaconProofsDeposits.sol";
 
 /**
  * @title Library to verify Glamsterdam/Gloas merkle proofs of beacon chain data.
@@ -36,6 +37,144 @@ library BeaconProofsGloasLib {
     /// @dev PendingDeposit is a fixed container padded to eight field roots.
     uint256 internal constant PENDING_DEPOSIT_CONTAINER_HEIGHT = 3;
     uint256 internal constant PENDING_DEPOSIT_SLOT_INDEX = 4;
+
+    /// @dev BeaconBlock.slot, shared by both forks.
+    uint256 internal constant BEACON_BLOCK_SLOT_GINDEX = 8;
+    /// @dev BeaconState.block_roots and historical_summaries, relative to the state root.
+    uint256 internal constant BLOCK_ROOTS_GINDEX = 352;
+    uint256 internal constant HISTORICAL_SUMMARIES_GINDEX = 2950;
+    /// @dev Block roots are stored in a vector of 8192 slots.
+    uint256 internal constant BLOCK_ROOTS_HEIGHT = 13;
+    uint256 internal constant SLOTS_PER_HISTORICAL_ROOT =
+        1 << BLOCK_ROOTS_HEIGHT;
+    /// @dev Historical summaries is a fixed-limit SSZ list of 2**24 summaries.
+    uint256 internal constant HISTORICAL_SUMMARIES_HEIGHT = 24;
+
+    /// @notice Proves the actual slot at which a strategy deposit entered the queue.
+    /// @dev The caller has recorded a successful deposit on the canonical execution chain.
+    /// EIP-6110 requires the corresponding request to be included in that execution payload.
+    /// Under Gloas, a child of that beacon block must apply its parent's execution requests
+    /// for the parent's payload to remain in the canonical execution chain.
+    /// The parent-slot proof identifies the beacon block containing the deposit.
+    /// The original deposit ID binds the deposit data to that execution slot.
+    /// @param beaconBlockRoot The authenticated beacon block root (child or later block).
+    /// @param depositId Original deposit root computed using the execution slot.
+    /// @param executionSlot Slot at which the deposit transaction was included.
+    /// @param proof The child header, its authentication proof and the parent slot proof.
+    /// @return The canonical pending deposit root using the proven child slot.
+    function verifyDepositSlot(
+        bytes32 beaconBlockRoot,
+        bytes32 depositId,
+        uint64 executionSlot,
+        IBeaconProofsDeposits.DepositSlotProof calldata proof
+    ) internal view returns (bytes32) {
+        require(proof.childHeader.slot > executionSlot, "Invalid child slot");
+        require(
+            _pendingDepositRoot(proof.depositDataRoot, executionSlot) ==
+                depositId,
+            "Invalid deposit data"
+        );
+
+        bytes32[] memory leaves = new bytes32[](8);
+        leaves[0] = Endian.toLittleEndianUint64(proof.childHeader.slot);
+        leaves[1] = Endian.toLittleEndianUint64(
+            proof.childHeader.proposerIndex
+        );
+        leaves[2] = proof.childHeader.parentRoot;
+        leaves[3] = proof.childHeader.stateRoot;
+        leaves[4] = proof.childHeader.bodyRoot;
+        bytes32 childRoot = Merkle.merkleizeSha256(leaves);
+
+        _verifyChildRoot(beaconBlockRoot, childRoot, proof);
+        require(
+            hasValidProofLength(
+                proof.parentSlotProof,
+                BEACON_BLOCK_SLOT_GINDEX
+            ) &&
+                Merkle.verifyInclusionSha256(
+                    proof.parentSlotProof,
+                    proof.childHeader.parentRoot,
+                    Endian.toLittleEndianUint64(executionSlot),
+                    BEACON_BLOCK_SLOT_GINDEX
+                ),
+            "Invalid parent slot proof"
+        );
+
+        return
+            _pendingDepositRoot(proof.depositDataRoot, proof.childHeader.slot);
+    }
+
+    /// @dev A PendingDeposit has the four DepositData fields followed by its slot.
+    /// This merkleizes the pending deposit from the DepositData root and slot.
+    function _pendingDepositRoot(bytes32 depositDataRoot, uint64 slot)
+        private
+        pure
+        returns (bytes32)
+    {
+        bytes32 zeroPair = sha256(abi.encodePacked(bytes32(0), bytes32(0)));
+        bytes32 fieldPair = sha256(
+            abi.encodePacked(Endian.toLittleEndianUint64(slot), bytes32(0))
+        );
+        return
+            sha256(
+                abi.encodePacked(
+                    depositDataRoot,
+                    sha256(abi.encodePacked(fieldPair, zeroPair))
+                )
+            );
+    }
+
+    /// @dev An EIP-4788 root can directly authenticate the child, or a later Gloas state
+    /// can authenticate it through the recent block roots or historical summaries.
+    function _verifyChildRoot(
+        bytes32 beaconBlockRoot,
+        bytes32 childRoot,
+        IBeaconProofsDeposits.DepositSlotProof calldata proof
+    ) private view {
+        if (proof.childRootProof.length == 0) {
+            require(childRoot == beaconBlockRoot, "Invalid child root");
+            return;
+        }
+        uint256 blockIndex = proof.childHeader.slot % SLOTS_PER_HISTORICAL_ROOT;
+        uint256 gindex = concatGeneralizedIndices(
+            BEACON_BLOCK_STATE_ROOT_GENERALIZED_INDEX,
+            concatGeneralizedIndices(
+                BLOCK_ROOTS_GINDEX,
+                toGindex(BLOCK_ROOTS_HEIGHT, blockIndex)
+            )
+        );
+        if (!hasValidProofLength(proof.childRootProof, gindex)) {
+            require(
+                proof.historicalSummaryIndex < 1 << HISTORICAL_SUMMARIES_HEIGHT,
+                "Invalid summary index"
+            );
+            // historical_summaries[index].block_summary_root[slot % 8192].
+            uint256 summaryGindex = concatGeneralizedIndices(
+                HISTORICAL_SUMMARIES_GINDEX,
+                toGindex(
+                    HISTORICAL_SUMMARIES_HEIGHT + 1,
+                    proof.historicalSummaryIndex
+                )
+            );
+            gindex = concatGeneralizedIndices(
+                concatGeneralizedIndices(
+                    BEACON_BLOCK_STATE_ROOT_GENERALIZED_INDEX,
+                    summaryGindex
+                ),
+                toGindex(BLOCK_ROOTS_HEIGHT + 1, blockIndex)
+            );
+        }
+        require(
+            hasValidProofLength(proof.childRootProof, gindex) &&
+                Merkle.verifyInclusionSha256(
+                    proof.childRootProof,
+                    beaconBlockRoot,
+                    childRoot,
+                    gindex
+                ),
+            "Invalid child root proof"
+        );
+    }
 
     /// @notice Verifies a validator's public-key hash and withdrawal credentials against a beacon block root.
     /// @dev Proves BeaconBlock.state.validators[validatorIndex].pubkey. The first sibling

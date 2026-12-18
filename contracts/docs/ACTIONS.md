@@ -54,6 +54,12 @@ transition. The strategy selects the verifier from the existing execution block
 timestamp. For one epoch after activation, verification is suspended before
 switching exclusively to Gloas. If a pre-Gloas parent persists beyond the
 delay, its Gloas proofs fail and a newer snapshot or proof slot is needed.
+For Gloas deposits, both tasks first authenticate the child of the beacon block
+that contained the deposit transaction and store the canonical pending deposit
+root and slot.
+For older deposits, the child block can be authenticated through historical
+block roots or historical summaries. Dry-runs print the slot proof without
+submitting a transaction.
 
 ## Cross-chain
 

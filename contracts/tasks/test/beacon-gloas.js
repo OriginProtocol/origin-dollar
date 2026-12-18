@@ -1,6 +1,12 @@
 const { expect } = require("chai");
 
 const { assertGloasProgressiveSsz } = require("../../utils/beacon");
+const {
+  generateDepositSlotProof,
+  generateChildRootProof,
+} = require("../../utils/proofs");
+const { toHex } = require("../../utils/units");
+const { createHash } = require("crypto");
 const esmImport = new Function("specifier", "return import(specifier)");
 
 describe("Glamsterdam beacon proof support", () => {
@@ -106,6 +112,136 @@ describe("Glamsterdam beacon proof support", () => {
     expect(fields.balances.getPropertyGindex(100).toString()).to.equal("2948");
     expect(fields.pendingDeposits.getPropertyGindex(100).toString()).to.equal(
       "24079"
+    );
+  });
+
+  it("proves the parent and child slots from Lodestar data after missed slots", async () => {
+    const { ssz } = await esmImport("@lodestar/types");
+    const parentValue = ssz.gloas.BeaconBlock.defaultValue();
+    parentValue.slot = 100_000;
+    const parent = ssz.gloas.BeaconBlock.toView(parentValue);
+    const childValue = ssz.gloas.BeaconBlock.defaultValue();
+    childValue.slot = parent.slot + 3;
+    childValue.parentRoot = parent.hashTreeRoot();
+    const deposit = ssz.gloas.DepositRequest.defaultValue();
+    deposit.pubkey[0] = 1;
+    deposit.amount = 32_000_000_000;
+    deposit.index = 12345n;
+    // Recover the matching deposit data even when there are other requests.
+    childValue.body.parentExecutionRequests.deposits = [
+      ssz.gloas.DepositRequest.defaultValue(),
+      deposit,
+    ];
+    const child = ssz.gloas.BeaconBlock.toView(childValue);
+    const depositId = toHex(
+      ssz.gloas.PendingDeposit.hashTreeRoot({ ...deposit, slot: parent.slot })
+    );
+    const { proof, canonicalRoot } = await generateDepositSlotProof({
+      parent,
+      child,
+      depositId,
+    });
+    expect(proof.childHeader.slot).to.equal(parent.slot + 3);
+    expect(canonicalRoot).to.equal(
+      toHex(
+        ssz.gloas.PendingDeposit.hashTreeRoot({ ...deposit, slot: child.slot })
+      )
+    );
+
+    const rootFromProof = (leaf, proof, gindex) => {
+      const witnesses = Buffer.from(proof.slice(2), "hex");
+      for (let i = 0; i < witnesses.length; i += 32) {
+        const sibling = witnesses.subarray(i, i + 32);
+        const pair = gindex & 1n ? [sibling, leaf] : [leaf, sibling];
+        leaf = createHash("sha256").update(Buffer.concat(pair)).digest();
+        gindex >>= 1n;
+      }
+      expect(gindex).to.equal(1n);
+      return toHex(leaf);
+    };
+    const { childHeader } = proof;
+    const headerRoot = ssz.gloas.BeaconBlockHeader.hashTreeRoot({
+      ...childHeader,
+      parentRoot: Buffer.from(childHeader.parentRoot.slice(2), "hex"),
+      stateRoot: Buffer.from(childHeader.stateRoot.slice(2), "hex"),
+      bodyRoot: Buffer.from(childHeader.bodyRoot.slice(2), "hex"),
+    });
+    expect(toHex(headerRoot)).to.equal(toHex(child.hashTreeRoot()));
+    expect(proof.depositDataRoot).to.equal(
+      toHex(ssz.gloas.DepositData.hashTreeRoot(deposit))
+    );
+    const parentSlotRoot = Buffer.alloc(32);
+    parentSlotRoot.writeBigUInt64LE(BigInt(parent.slot));
+    expect(rootFromProof(parentSlotRoot, proof.parentSlotProof, 8n)).to.equal(
+      toHex(parent.hashTreeRoot())
+    );
+  });
+
+  it("generates child inclusion proofs from recent block roots and historical summaries", async () => {
+    const { ssz } = await esmImport("@lodestar/types");
+    const { concatGindices } = await esmImport(
+      "@chainsafe/persistent-merkle-tree"
+    );
+    const childValue = ssz.gloas.BeaconBlock.defaultValue();
+    childValue.slot = 100_000;
+    const child = ssz.gloas.BeaconBlock.toView(childValue);
+    const childRoot = child.hashTreeRoot();
+    const blockIndex = child.slot % 8192;
+    const makeAnchor = (slot, stateView) => {
+      const value = ssz.gloas.BeaconBlock.defaultValue();
+      value.slot = slot;
+      value.stateRoot = stateView.hashTreeRoot();
+      const blockView = ssz.gloas.BeaconBlock.toView(value);
+      const blockTree = blockView.tree.clone();
+      blockTree.setNode(11n, stateView.node);
+      return { blockView, blockTree, stateView };
+    };
+    const direct = await generateChildRootProof({
+      child,
+      anchor: { blockView: child, blockTree: child.tree },
+    });
+    expect(direct.childRootProof).to.equal("0x");
+    const recentState = ssz.gloas.BeaconState.defaultView();
+    recentState.blockRoots.set(blockIndex, childRoot);
+    const recent = makeAnchor(child.slot + 3, recentState);
+    const recentProof = await generateChildRootProof({ child, anchor: recent });
+    expect((recentProof.childRootProof.length - 2) / 64).to.equal(24);
+
+    // Reconstruct a historical vector whose last two slots were missed.
+    const periodEnd = child.slot - blockIndex + 8192;
+    const lastSlot = periodEnd - 3;
+    const lastState = ssz.gloas.BeaconState.defaultView();
+    lastState.blockRoots.set(blockIndex, childRoot);
+    const last = makeAnchor(lastSlot, lastState);
+    const expectedRoots = lastState.blockRoots.clone();
+    for (let slot = lastSlot; slot < periodEnd; slot++)
+      expectedRoots.set(slot % 8192, last.blockView.hashTreeRoot());
+    const historyState = ssz.gloas.BeaconState.defaultView();
+    historyState.historicalSummaries.push(
+      ssz.gloas.HistoricalSummary.toView({
+        blockSummaryRoot: expectedRoots.hashTreeRoot(),
+        stateSummaryRoot: new Uint8Array(32),
+      })
+    );
+    const history = makeAnchor(periodEnd + 8192, historyState);
+    const historicalProof = await generateChildRootProof({
+      child,
+      anchor: history,
+      getBlockView: async (slot) => (slot === lastSlot ? last : null),
+      getBlock: async () => last,
+    });
+    expect(historicalProof.historicalSummaryIndex).to.equal(0);
+    const historicalGindex = concatGindices([
+      11n,
+      historyState.type.getPathInfo([
+        "historicalSummaries",
+        0,
+        "blockSummaryRoot",
+      ]).gindex,
+      BigInt(8192 + blockIndex),
+    ]);
+    expect((historicalProof.childRootProof.length - 2) / 64).to.equal(
+      historicalGindex.toString(2).length - 1
     );
   });
 });

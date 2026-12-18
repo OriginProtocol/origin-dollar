@@ -6,6 +6,8 @@ import {
 } from "tests/unit/strategies/CompoundingStakingStrategy/shared/Shared.t.sol";
 import {Beacon} from "tests/utils/artifacts/Beacon.sol";
 import {IBeaconProofs} from "contracts/interfaces/IBeaconProofs.sol";
+import {IBeaconProofsDeposits} from "contracts/interfaces/IBeaconProofsDeposits.sol";
+import {Merkle} from "contracts/beacon/Merkle.sol";
 import {
     CompoundingBalanceProofs as BalanceProofs,
     CompoundingPendingDepositProofs as PendingDepositProofs,
@@ -29,6 +31,8 @@ contract Unit_Concrete_CompoundingStakingStrategy_ForkAwareStrategyBalances_Test
     uint256 private constant FIRST_PENDING_DEPOSIT_SLOT_GINDEX = 749988;
     uint256 private constant BALANCES_CONTAINER_GINDEX = 2919;
     uint256 private constant PENDING_DEPOSITS_CONTAINER_GINDEX = 23437;
+    uint64 private constant EXECUTION_SLOT = ACTIVATION_SLOT + 32;
+    uint64 private constant CHILD_SLOT = EXECUTION_SLOT + 3;
 
     struct Branch {
         uint256 index;
@@ -178,6 +182,11 @@ contract Unit_Concrete_CompoundingStakingStrategy_ForkAwareStrategyBalances_Test
         StrategyValidatorProofData memory validatorData =
             StrategyValidatorProofData(withdrawableEpoch, new bytes(53 * 32));
 
+        vm.expectRevert("Deposit slot unverified");
+        compoundingStakingStrategy.verifyDeposit(pendingRoot, processedSlot, firstPending, validatorData);
+        _confirmDeposit(pendingRoot, CHILD_SLOT);
+        vm.warp(timestamp);
+
         // A valid Gloas pending-deposit proof cannot be paired with a legacy
         // withdrawable-epoch proof for the same beacon block.
         vm.expectRevert("Invalid withdrawable proof");
@@ -189,10 +198,44 @@ contract Unit_Concrete_CompoundingStakingStrategy_ForkAwareStrategyBalances_Test
         assertEq(compoundingStakingStrategy.depositListLength(), 0);
     }
 
+    function test_verifyDeposit_RevertWhen_depositStillAtQueueHead() public {
+        bytes32 pendingRoot = _stakeAndVerifyGloasValidator();
+        uint64 processedSlot = ACTIVATION_SLOT + 96;
+        uint64 timestamp = _calcNextBlockTimestamp(processedSlot);
+        vm.warp(timestamp);
+        _confirmDeposit(pendingRoot, CHILD_SLOT);
+        uint64 withdrawableEpoch = type(uint64).max;
+        (bytes32 headBlockRoot, bytes memory headProof, bytes memory headWithdrawableProof) = _pairedProofs(
+            FIRST_PENDING_DEPOSIT_SLOT_GINDEX,
+            Endian.toLittleEndianUint64(CHILD_SLOT),
+            VALIDATOR_1_WITHDRAWABLE_GINDEX,
+            Endian.toLittleEndianUint64(withdrawableEpoch)
+        );
+        mockBeaconRootsContract.setBeaconRoot(timestamp, headBlockRoot);
+        vm.expectRevert("Deposit likely not processed");
+        compoundingStakingStrategy.verifyDeposit(
+            pendingRoot,
+            processedSlot,
+            FirstPendingDepositSlotProofData(CHILD_SLOT, headProof),
+            StrategyValidatorProofData(withdrawableEpoch, headWithdrawableProof)
+        );
+        assertEq(compoundingStakingStrategy.depositListLength(), 1);
+    }
+
     function test_verifyBalances_usesGloasForPendingDepositAndBalanceProofs() public {
         vm.warp(BEACON_GENESIS_TIMESTAMP + 12 * (ACTIVATION_SLOT + 32));
         // The first validator is already verified and the second has a pending deposit.
         bytes32 pendingRoot = _stakeNewValidator(1);
+
+        vm.warp(_calcNextBlockTimestamp(CHILD_SLOT + 1));
+        bytes32 canonicalRoot = gloas.merkleizePendingDeposit(
+            testValidators[1].publicKeyHash,
+            abi.encodePacked(_withdrawalCredentialsBytes32()),
+            uint64(1 ether / 1 gwei),
+            testValidators[1].signature,
+            CHILD_SLOT
+        );
+        assertNotEq(canonicalRoot, pendingRoot);
 
         BalanceProofs memory balanceProofs = _emptyBalanceProofs(1);
         balanceProofs.validatorBalanceLeaves[0] = Endian.toLittleEndianUint64(VALIDATOR_BALANCE_GWEI);
@@ -201,7 +244,7 @@ contract Unit_Concrete_CompoundingStakingStrategy_ForkAwareStrategyBalances_Test
 
         PendingDepositProofs memory depositProofs = _emptyPendingDepositProofs(1);
         (depositProofs.pendingDepositContainerRoot, depositProofs.pendingDepositProofs[0]) =
-            _singleElementGloasList(pendingRoot);
+            _singleElementGloasList(canonicalRoot);
 
         bytes32 blockRoot;
         (blockRoot, balanceProofs.balancesContainerProof, depositProofs.pendingDepositContainerProof) = _pairedProofs(
@@ -213,6 +256,11 @@ contract Unit_Concrete_CompoundingStakingStrategy_ForkAwareStrategyBalances_Test
         mockBeaconRootsContract.setBeaconRoot(block.timestamp, blockRoot);
         _snapBalances();
 
+        vm.expectRevert("Deposit slot unverified");
+        compoundingStakingStrategy.verifyBalances(balanceProofs, depositProofs);
+        _confirmDeposit(pendingRoot, CHILD_SLOT);
+        assertEq(compoundingStakingStrategy.getPendingDepositRoot(pendingRoot), canonicalRoot);
+
         bytes memory validDepositProof = depositProofs.pendingDepositProofs[0];
         depositProofs.pendingDepositProofs[0] = new bytes(28 * 32);
         vm.expectRevert("Invalid deposit proof");
@@ -223,6 +271,155 @@ contract Unit_Concrete_CompoundingStakingStrategy_ForkAwareStrategyBalances_Test
         assertEq(
             compoundingStakingStrategy.lastVerifiedEthBalance(), uint256(VALIDATOR_BALANCE_GWEI) * 1 gwei + 1 ether
         );
+    }
+
+    function test_verifyDepositSlot_preservesLegacyDepositRootAfterFork() public {
+        vm.warp(BEACON_GENESIS_TIMESTAMP + 12 * (ACTIVATION_SLOT - 1));
+        bytes32 depositId = _stakeNewValidator(1);
+        vm.warp(_calcNextBlockTimestamp(CHILD_SLOT));
+        assertEq(compoundingStakingStrategy.getPendingDepositRoot(depositId), depositId);
+        IBeaconProofsDeposits.DepositSlotProof memory proof;
+        vm.expectRevert("Legacy deposit");
+        compoundingStakingStrategy.verifyDepositSlot(depositId, uint64(block.timestamp), proof);
+    }
+
+    function test_verifyDepositSlot_authenticatesConsecutiveSlots() public {
+        vm.warp(BEACON_GENESIS_TIMESTAMP + 12 * EXECUTION_SLOT);
+        bytes32 depositId = _stakeNewValidator(1);
+        uint64 childSlot = EXECUTION_SLOT + 1;
+        vm.warp(_calcNextBlockTimestamp(childSlot));
+        _confirmDeposit(depositId, childSlot);
+        assertEq(
+            compoundingStakingStrategy.getPendingDepositRoot(depositId),
+            gloas.merkleizePendingDeposit(
+                testValidators[1].publicKeyHash,
+                abi.encodePacked(_withdrawalCredentialsBytes32()),
+                uint64(1 ether / 1 gwei),
+                testValidators[1].signature,
+                childSlot
+            )
+        );
+    }
+
+    function test_verifyDepositSlot_authenticatesMissedSlotsAndRejectsInvalidProofs() public {
+        vm.warp(BEACON_GENESIS_TIMESTAMP + 12 * EXECUTION_SLOT);
+        bytes32 depositId = _stakeNewValidator(1);
+        assertEq(compoundingStakingStrategy.getPendingDepositRoot(depositId), bytes32(0));
+        (IBeaconProofsDeposits.DepositSlotProof memory proof, bytes32 childRoot) = _depositSlotProof(CHILD_SLOT);
+        uint64 timestamp = _calcNextBlockTimestamp(CHILD_SLOT);
+        vm.warp(timestamp);
+        mockBeaconRootsContract.setBeaconRoot(timestamp, childRoot);
+
+        bytes32 originalDataRoot = proof.depositDataRoot;
+        proof.depositDataRoot = bytes32(uint256(1));
+        vm.expectRevert("Invalid deposit data");
+        compoundingStakingStrategy.verifyDepositSlot(depositId, timestamp, proof);
+        proof.depositDataRoot = originalDataRoot;
+
+        proof.childHeader.slot--;
+        vm.expectRevert("Invalid child root");
+        compoundingStakingStrategy.verifyDepositSlot(depositId, timestamp, proof);
+        proof.childHeader.slot++;
+
+        bytes memory parentProof = proof.parentSlotProof;
+        proof.parentSlotProof = abi.encodePacked(bytes32(uint256(1)), bytes32(0), bytes32(0));
+        vm.expectRevert("Invalid parent slot proof");
+        compoundingStakingStrategy.verifyDepositSlot(depositId, timestamp, proof);
+        proof.parentSlotProof = parentProof;
+
+        compoundingStakingStrategy.verifyDepositSlot(depositId, timestamp, proof);
+        assertEq(compoundingStakingStrategy.depositList(0), depositId);
+        bytes32 expectedRoot = gloas.merkleizePendingDeposit(
+            testValidators[1].publicKeyHash,
+            abi.encodePacked(_withdrawalCredentialsBytes32()),
+            uint64(1 ether / 1 gwei),
+            testValidators[1].signature,
+            CHILD_SLOT
+        );
+        assertEq(compoundingStakingStrategy.getPendingDepositRoot(depositId), expectedRoot);
+        vm.expectRevert("Deposit slot verified");
+        compoundingStakingStrategy.verifyDepositSlot(depositId, timestamp, proof);
+    }
+
+    function test_verifyDepositSlot_RevertWhen_childBuildsOnDifferentExecutionSlot() public {
+        vm.warp(BEACON_GENESIS_TIMESTAMP + 12 * EXECUTION_SLOT);
+        bytes32 depositId = _stakeNewValidator(1);
+        (IBeaconProofsDeposits.DepositSlotProof memory proof,) = _depositSlotProof(CHILD_SLOT);
+        // Authenticate a child with a genuine header and parent from a different slot.
+        proof.childHeader.parentRoot =
+            _rootFromProof(8, Endian.toLittleEndianUint64(EXECUTION_SLOT + 1), proof.parentSlotProof);
+        uint64 timestamp = _calcNextBlockTimestamp(CHILD_SLOT);
+        vm.warp(timestamp);
+        mockBeaconRootsContract.setBeaconRoot(timestamp, _childHeaderRoot(proof.childHeader));
+
+        vm.expectRevert("Invalid parent slot proof");
+        compoundingStakingStrategy.verifyDepositSlot(depositId, timestamp, proof);
+        assertEq(compoundingStakingStrategy.getPendingDepositRoot(depositId), bytes32(0));
+    }
+
+    function test_verifyDepositSlot_authenticatesChildThroughRecentBlockRoots() public {
+        vm.warp(BEACON_GENESIS_TIMESTAMP + 12 * EXECUTION_SLOT);
+        bytes32 depositId = _stakeNewValidator(1);
+        (IBeaconProofsDeposits.DepositSlotProof memory proof, bytes32 childRoot) = _depositSlotProof(CHILD_SLOT);
+        uint64 timestamp = _calcNextBlockTimestamp(CHILD_SLOT + 10);
+        vm.warp(timestamp);
+        // Lodestar Gloas BeaconBlock.state.block_roots[0] gindex.
+        uint256 gindex = 23_855_104 + CHILD_SLOT % 8192;
+        proof.childRootProof = new bytes(_depth(gindex) * 32);
+        mockBeaconRootsContract.setBeaconRoot(timestamp, _rootFromProof(gindex, childRoot, proof.childRootProof));
+        compoundingStakingStrategy.verifyDepositSlot(depositId, timestamp, proof);
+        assertNotEq(compoundingStakingStrategy.getPendingDepositRoot(depositId), bytes32(0));
+    }
+
+    function test_verifyDepositSlot_authenticatesChildThroughHistoricalSummary() public {
+        vm.warp(BEACON_GENESIS_TIMESTAMP + 12 * EXECUTION_SLOT);
+        bytes32 depositId = _stakeNewValidator(1);
+        (IBeaconProofsDeposits.DepositSlotProof memory proof, bytes32 childRoot) = _depositSlotProof(CHILD_SLOT);
+        uint64 timestamp = _calcNextBlockTimestamp(CHILD_SLOT + 16384);
+        vm.warp(timestamp);
+        proof.historicalSummaryIndex = 7;
+        // Lodestar Gloas BeaconBlock.state.historical_summaries[7].block_summary_root[slot % 8192].
+        uint256 gindex = 12_880_778_719_510_528 + CHILD_SLOT % 8192;
+        proof.childRootProof = new bytes(_depth(gindex) * 32);
+        mockBeaconRootsContract.setBeaconRoot(timestamp, _rootFromProof(gindex, childRoot, proof.childRootProof));
+        compoundingStakingStrategy.verifyDepositSlot(depositId, timestamp, proof);
+        assertNotEq(compoundingStakingStrategy.getPendingDepositRoot(depositId), bytes32(0));
+    }
+
+    function _confirmDeposit(bytes32 depositId, uint64 childSlot) internal {
+        (IBeaconProofsDeposits.DepositSlotProof memory proof, bytes32 childRoot) = _depositSlotProof(childSlot);
+        uint64 timestamp = _calcNextBlockTimestamp(childSlot);
+        mockBeaconRootsContract.setBeaconRoot(timestamp, childRoot);
+        compoundingStakingStrategy.verifyDepositSlot(depositId, timestamp, proof);
+    }
+
+    function _depositSlotProof(uint64 childSlot)
+        internal
+        view
+        returns (IBeaconProofsDeposits.DepositSlotProof memory proof, bytes32 childRoot)
+    {
+        bytes32[] memory dataLeaves = new bytes32[](4);
+        dataLeaves[0] = testValidators[1].publicKeyHash;
+        dataLeaves[1] = _withdrawalCredentialsBytes32();
+        dataLeaves[2] = Endian.toLittleEndianUint64(uint64(1 ether / 1 gwei));
+        dataLeaves[3] = gloas.merkleizeSignature(testValidators[1].signature);
+        proof.depositDataRoot = Merkle.merkleizeSha256(dataLeaves);
+        proof.parentSlotProof = new bytes(96);
+        bytes32 parentRoot = _rootFromProof(8, Endian.toLittleEndianUint64(EXECUTION_SLOT), proof.parentSlotProof);
+        proof.childHeader = IBeaconProofsDeposits.BeaconBlockHeader(
+            childSlot, 7, parentRoot, keccak256("child state"), keccak256("child body")
+        );
+        childRoot = _childHeaderRoot(proof.childHeader);
+    }
+
+    function _childHeaderRoot(IBeaconProofsDeposits.BeaconBlockHeader memory header) internal pure returns (bytes32) {
+        bytes32[] memory leaves = new bytes32[](8);
+        leaves[0] = Endian.toLittleEndianUint64(header.slot);
+        leaves[1] = Endian.toLittleEndianUint64(header.proposerIndex);
+        leaves[2] = header.parentRoot;
+        leaves[3] = header.stateRoot;
+        leaves[4] = header.bodyRoot;
+        return Merkle.merkleizeSha256(leaves);
     }
 
     function _stakeAndVerifyGloasValidator() internal returns (bytes32 pendingRoot) {

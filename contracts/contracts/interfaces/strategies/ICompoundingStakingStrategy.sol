@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 pragma solidity ^0.8.0;
 
+import { IBeaconProofsDeposits } from "../IBeaconProofsDeposits.sol";
 import { CompoundingBalanceProofs } from "./CompoundingStakingTypes.sol";
 import { CompoundingValidatorState } from "./CompoundingStakingTypes.sol";
 import { CompoundingValidatorStakeData } from "./CompoundingStakingTypes.sol";
@@ -156,6 +157,17 @@ interface ICompoundingStakingStrategy {
         bytes32 pubKeyHash,
         bytes32 withdrawalCredentials,
         bytes calldata validatorFieldsProof
+    ) external;
+
+    function getPendingDepositRoot(bytes32 depositId)
+        external
+        view
+        returns (bytes32);
+
+    function verifyDepositSlot(
+        bytes32 depositId,
+        uint64 timestamp,
+        IBeaconProofsDeposits.DepositSlotProof calldata proof
     ) external;
 
     function verifyDeposit(

@@ -6,6 +6,141 @@ const { MAX_UINT64 } = require("./constants");
 const log = require("../utils/logger")("task:proof");
 const esmImport = new Function("specifier", "return import(specifier)");
 
+// Create a single proof from a block or state tree using its SSZ path.
+async function createSszProof(tree, gindex) {
+  const { createProof, ProofType } = await esmImport(
+    "@chainsafe/persistent-merkle-tree"
+  );
+  return toHex(
+    concatProof(createProof(tree.rootNode, { type: ProofType.single, gindex }))
+  );
+}
+
+async function generateDepositSlotProof({ parent, child, depositId }) {
+  const { ssz } = await esmImport("@lodestar/types");
+  // Recover the deposit data from the child's requests. The strategy ID
+  // authenticates these fields, so no request inclusion proof is needed.
+  const requests = child.body.parentExecutionRequests.deposits;
+  for (let i = 0; i < requests.length; ++i) {
+    const { pubkey, withdrawalCredentials, amount, signature } = requests
+      .get(i)
+      .toValue();
+    const depositData = { pubkey, withdrawalCredentials, amount, signature };
+    const originalRoot = toHex(
+      ssz.gloas.PendingDeposit.hashTreeRoot({
+        ...depositData,
+        slot: parent.slot,
+      })
+    );
+    if (originalRoot !== depositId) continue;
+
+    const canonicalRoot = toHex(
+      ssz.gloas.PendingDeposit.hashTreeRoot({
+        ...depositData,
+        slot: child.slot,
+      })
+    );
+    const proof = {
+      childHeader: {
+        slot: child.slot,
+        proposerIndex: child.proposerIndex,
+        parentRoot: toHex(child.parentRoot),
+        stateRoot: toHex(child.stateRoot),
+        bodyRoot: toHex(child.body.hashTreeRoot()),
+      },
+      depositDataRoot: toHex(ssz.gloas.DepositData.hashTreeRoot(depositData)),
+      parentSlotProof: await createSszProof(
+        parent.tree,
+        parent.type.getPropertyGindex("slot")
+      ),
+      historicalSummaryIndex: 0,
+      childRootProof: "0x",
+    };
+    return { proof, canonicalRoot };
+  }
+  throw new Error(`Deposit ${depositId} not found in child slot ${child.slot}`);
+}
+
+// Authenticate a child which may have no direct EIP-4788 entry. For an older child,
+// reconstruct the historical block roots vector from the last block in its period.
+async function generateChildRootProof({
+  child,
+  anchor,
+  getBlock,
+  getBlockView,
+}) {
+  const { concatGindices } = await esmImport(
+    "@chainsafe/persistent-merkle-tree"
+  );
+  const { blockView, blockTree, stateView } = anchor;
+  const childRoot = toHex(child.hashTreeRoot());
+  if (childRoot === toHex(blockTree.root))
+    return { historicalSummaryIndex: 0, childRootProof: "0x" };
+  if (child.slot >= blockView.slot)
+    throw new Error(
+      "Deposit child is newer than the authenticated beacon root"
+    );
+  const blockIndex = child.slot % 8192;
+  const stateGindex = blockView.type.getPropertyGindex("stateRoot");
+  if (toHex(stateView.blockRoots.get(blockIndex)) === childRoot) {
+    return {
+      historicalSummaryIndex: 0,
+      childRootProof: await createSszProof(
+        blockTree,
+        concatGindices([
+          stateGindex,
+          stateView.type.getPathInfo(["blockRoots", blockIndex]).gindex,
+        ])
+      ),
+    };
+  }
+
+  const periodEnd = child.slot - blockIndex + 8192;
+  if (blockView.slot < periodEnd)
+    throw new Error("Deposit child is absent from recent block roots");
+  let lastSlot = periodEnd - 1;
+  while (lastSlot > child.slot && !(await getBlockView(lastSlot))) --lastSlot;
+  const last = await getBlock(lastSlot);
+  const roots = last.stateView.blockRoots;
+  const lastRoot = last.blockView.hashTreeRoot();
+  for (let slot = lastSlot; slot < periodEnd; ++slot)
+    roots.set(slot % 8192, lastRoot);
+  if (toHex(roots.get(blockIndex)) !== childRoot)
+    throw new Error("Deposit child is absent from historical block roots");
+  const summaryRoot = toHex(roots.hashTreeRoot());
+  let historicalSummaryIndex = -1;
+  for (let i = 0; i < stateView.historicalSummaries.length; ++i) {
+    if (
+      toHex(stateView.historicalSummaries.get(i).blockSummaryRoot) ===
+      summaryRoot
+    ) {
+      historicalSummaryIndex = i;
+      break;
+    }
+  }
+  if (historicalSummaryIndex === -1)
+    throw new Error("Historical block roots summary is absent");
+  const vectorProof = await createSszProof(
+    roots.tree,
+    roots.type.getPathInfo([blockIndex]).gindex
+  );
+  const summaryProof = await createSszProof(
+    blockTree,
+    concatGindices([
+      stateGindex,
+      stateView.type.getPathInfo([
+        "historicalSummaries",
+        historicalSummaryIndex,
+        "blockSummaryRoot",
+      ]).gindex,
+    ])
+  );
+  return {
+    historicalSummaryIndex,
+    childRootProof: vectorProof + summaryProof.slice(2),
+  };
+}
+
 // BeaconBlock.state.PendingDeposits[0].slot
 async function generateFirstPendingDepositSlotProof({
   blockView,
@@ -453,6 +588,8 @@ async function generateBalanceProof({
 }
 
 module.exports = {
+  generateDepositSlotProof,
+  generateChildRootProof,
   generateFirstPendingDepositSlotProof,
   generateValidatorWithdrawableEpochProof,
   generateValidatorPubKeyProof,

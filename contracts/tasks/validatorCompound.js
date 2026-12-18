@@ -5,6 +5,8 @@ const { formatUnits, parseUnits } = require("ethers/lib/utils");
 const { BigNumber } = require("ethers");
 
 const { getBlock } = require("../tasks/block");
+const { readPendingDepositRoot } = require("./beacon");
+const { ZERO_BYTES32 } = require("../utils/constants");
 const {
   calcDepositRoot,
   calcWithdrawalCredential,
@@ -763,9 +765,18 @@ async function logDeposits(
   stateView
 ) {
   const deposits = await getPendingDeposits(strategy, blockTag);
+  await Promise.all(
+    deposits.map(async (deposit) => {
+      deposit.canonicalRoot = await readPendingDepositRoot(
+        strategy,
+        deposit.pendingDepositRoot,
+        blockTag
+      );
+    })
+  );
   const depositsMissingPubKeys = deposits.filter(
-    ({ pendingDepositRoot }) =>
-      !findDepositInQueue(pendingDepositRoot, stateView).pendingDeposit
+    ({ canonicalRoot }) =>
+      !findDepositInQueue(canonicalRoot, stateView).pendingDeposit
   );
   const eventPubKeys = await getDepositPubKeysFromEvents(
     strategy,
@@ -787,7 +798,7 @@ async function logDeposits(
   }
   for (const deposit of deposits) {
     const { pendingDeposit, position } = findDepositInQueue(
-      deposit.pendingDepositRoot,
+      deposit.canonicalRoot,
       stateView
     );
     const pubKey = pendingDeposit
@@ -800,7 +811,10 @@ async function logDeposits(
       `  ${deposit.pendingDepositRoot} ${formatUnits(
         deposit.amountGwei,
         9
-      ).padEnd(14)} ${deposit.slot} ${position
+      ).padEnd(14)} ${deposit.slot} ${(deposit.canonicalRoot === ZERO_BYTES32
+        ? "?"
+        : position
+      )
         .toString()
         .padStart(5)} ${validatorIndex.toString().padStart(7)} ${pubKey}`
     );

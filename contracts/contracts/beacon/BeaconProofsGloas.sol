@@ -4,12 +4,29 @@ pragma solidity ^0.8.0;
 import { BeaconProofsGloasLib } from "./BeaconProofsGloasLib.sol";
 import { BeaconProofsLib } from "./BeaconProofsLib.sol";
 import { IBeaconProofs } from "../interfaces/IBeaconProofs.sol";
+import { IBeaconProofsDeposits } from "../interfaces/IBeaconProofsDeposits.sol";
 
 /**
  * @title Verifies Glamsterdam/Gloas merkle proofs of beacon chain data.
  * @author Origin Protocol Inc
  */
-contract BeaconProofsGloas is IBeaconProofs {
+contract BeaconProofsGloas is IBeaconProofs, IBeaconProofsDeposits {
+    /// @inheritdoc IBeaconProofsDeposits
+    function verifyDepositSlot(
+        bytes32 beaconBlockRoot,
+        bytes32 depositId,
+        uint64 executionSlot,
+        DepositSlotProof calldata proof
+    ) external view returns (bytes32) {
+        return
+            BeaconProofsGloasLib.verifyDepositSlot(
+                beaconBlockRoot,
+                depositId,
+                executionSlot,
+                proof
+            );
+    }
+
     /// @inheritdoc IBeaconProofs
     function verifyValidator(
         bytes32 beaconBlockRoot,

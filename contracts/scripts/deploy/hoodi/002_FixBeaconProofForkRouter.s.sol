@@ -3,6 +3,7 @@ pragma solidity ^0.8.0;
 
 import {AbstractDeployScript} from "scripts/deploy/helpers/AbstractDeployScript.s.sol";
 import {Logger} from "scripts/deploy/helpers/Logger.sol";
+import {BeaconProofsGloas} from "contracts/beacon/BeaconProofsGloas.sol";
 import {BeaconProofsForkRouter} from "contracts/beacon/BeaconProofsForkRouter.sol";
 import {IBeaconProofs} from "contracts/interfaces/IBeaconProofs.sol";
 import {
@@ -22,6 +23,11 @@ contract $002_FixBeaconProofForkRouter is AbstractDeployScript("002_FixBeaconPro
             CompoundingStakingStrategy(payable(resolver.resolve("COMPOUNDING_STAKING_STRATEGY_PROXY")));
         // A fresh deployment using the repaired router does not need this upgrade.
         BeaconProofsForkRouter router = BeaconProofsForkRouter(strategy.BEACON_PROOFS());
+        // The old router and strategy may already have been upgraded for ORGN5-01.
+        try strategy.getPendingDepositRoot(bytes32(0)) returns (bytes32) {}
+        catch {
+            return false;
+        }
         try router.verifierForTimestamp(0) returns (IBeaconProofs legacy) {
             return address(legacy) == resolver.resolve("BEACON_PROOFS_LEGACY")
                 && router.GLOAS_BEACON_PROOFS() == resolver.resolve("BEACON_PROOFS_GLOAS")
@@ -44,11 +50,9 @@ contract $002_FixBeaconProofForkRouter is AbstractDeployScript("002_FixBeaconPro
             strategy.vaultAddress() == vault && strategy.platformAddress() == address(0), "Unexpected strategy config"
         );
 
+        BeaconProofsGloas gloas = new BeaconProofsGloas();
         BeaconProofsForkRouter router = new BeaconProofsForkRouter(
-            resolver.resolve("BEACON_PROOFS_LEGACY"),
-            resolver.resolve("BEACON_PROOFS_GLOAS"),
-            vm.envUint("HOODI_GLAMSTERDAM_TIMESTAMP"),
-            GENESIS
+            resolver.resolve("BEACON_PROOFS_LEGACY"), address(gloas), vm.envUint("HOODI_GLAMSTERDAM_TIMESTAMP"), GENESIS
         );
         CompoundingStakingStrategy implementation = new CompoundingStakingStrategy(
             InitializableAbstractStrategy.BaseStrategyConfig({platformAddress: address(0), vaultAddress: vault}),
@@ -61,6 +65,7 @@ contract $002_FixBeaconProofForkRouter is AbstractDeployScript("002_FixBeaconPro
         // Publish the upgrade calldata for the manual Hoodi relayer action.
         Logger.logCalldata(log, proxy, abi.encodeCall(Proxy.upgradeTo, (address(implementation))));
 
+        _recordDeployment("BEACON_PROOFS_GLOAS", address(gloas), type(BeaconProofsGloas).name);
         _recordDeployment("BEACON_PROOFS_ROUTER", address(router), type(BeaconProofsForkRouter).name);
         _recordDeployment(
             "COMPOUNDING_STAKING_STRATEGY_IMPL", address(implementation), type(CompoundingStakingStrategy).name

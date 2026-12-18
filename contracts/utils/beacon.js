@@ -125,9 +125,8 @@ const assertGloasProgressiveSsz = async () => {
   }
 };
 
-const getBeaconBlock = async (
+const getBeaconBlockView = async (
   slot = "head",
-  networkName = "mainnet",
   beaconFork = BEACON_FORK_AUTO
 ) => {
   const client = await configClient();
@@ -137,6 +136,7 @@ const getBeaconBlock = async (
   // Get the beacon block for the slot from the beacon node.
   log(`Fetching block for slot ${slot} from the beacon node`);
   const blockRes = await client.beacon.getBlockV2({ blockId: slot });
+  if (blockRes.status === 404) return null;
   if (!blockRes.ok) {
     console.error(blockRes);
     throw new Error(
@@ -161,8 +161,21 @@ const getBeaconBlock = async (
   }
   log(`Using ${fork} SSZ types for slot ${slot} (${detectedFork} from node)`);
   const BeaconBlock = ssz[fork].BeaconBlock;
-  const BeaconState = ssz[fork].BeaconState;
   const blockView = BeaconBlock.toView(blockRes.value().message);
+
+  return { blockView, fork };
+};
+
+const getBeaconBlock = async (
+  slot = "head",
+  networkName = "mainnet",
+  beaconFork = BEACON_FORK_AUTO
+) => {
+  const block = await getBeaconBlockView(slot, beaconFork);
+  if (!block) throw new Error(`Beacon block ${slot} not found`);
+  const { blockView, fork } = block;
+  const { ssz } = await esmImport("@lodestar/types");
+  const BeaconState = ssz[fork].BeaconState;
 
   const fetchStateSsz = async () => {
     log(`Fetching state for slot ${blockView.slot} from the beacon node`);
@@ -629,6 +642,7 @@ const verifyDepositSignatureAndMessageRoot = async ({
 module.exports = {
   concatProof,
   getBeaconBlock,
+  getBeaconBlockView,
   getSlot,
   getBeaconBlockRoot,
   calcBlockTimestamp,
