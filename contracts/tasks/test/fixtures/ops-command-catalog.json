@@ -2327,7 +2327,7 @@
       },
       {
         "name": "withdrawalCredentials",
-        "description": "Withdrawal credentials of the validator",
+        "description": "On a first deposit, must match the strategy's 0x02 withdrawal credentials if provided. Ignored on top-ups.",
         "optional": true,
         "flag": false,
         "variadic": false,

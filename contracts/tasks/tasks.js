@@ -1417,7 +1417,7 @@ subtask(
   )
   .addOptionalParam(
     "withdrawalCredentials",
-    "Withdrawal credentials of the validator",
+    "On a first deposit, must match the strategy's 0x02 withdrawal credentials if provided. Ignored on top-ups.",
     undefined,
     types.string
   )
