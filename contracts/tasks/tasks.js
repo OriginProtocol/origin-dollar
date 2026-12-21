@@ -1433,12 +1433,7 @@ subtask(
     undefined,
     types.string
   )
-  .addOptionalParam(
-    "dryrun",
-    "Simulate the deposit without broadcasting",
-    false,
-    types.boolean
-  )
+  .addFlag("dryrun", "Simulate the deposit without broadcasting")
   .setAction(stakeValidator);
 task("stakeValidator").setAction(async (_, __, runSuper) => {
   return runSuper();

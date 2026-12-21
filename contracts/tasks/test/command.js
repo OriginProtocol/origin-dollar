@@ -50,6 +50,18 @@ describe("ops CLI parsing", function () {
     );
   });
 
+  it("declares a bare dry-run flag for both manual validator commands", () => {
+    const { commandByName } = require("../commands");
+    for (const name of ["stakeValidator", "withdrawValidator"]) {
+      const { params } = commandByName.get(name);
+      assert.equal(params.find((p) => p.name === "dryrun").flag, true);
+      const argv = [name, "--pubkey", "0x" + "ab".repeat(48), "--amount", "1"];
+      assert.equal(coerceParams(params, parseCli(argv).flags).dryrun, false);
+      const { flags } = parseCli([...argv, "--dryrun"]);
+      assert.equal(coerceParams(params, flags).dryrun, true);
+    }
+  });
+
   it("preserves validator amounts as strings and never defaults to an exit", () => {
     const { commandByName } = require("../commands");
     for (const command of ["stakeValidator", "withdrawValidator"]) {

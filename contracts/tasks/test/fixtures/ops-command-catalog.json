@@ -2353,7 +2353,7 @@
         "name": "dryrun",
         "description": "Simulate the deposit without broadcasting",
         "optional": true,
-        "flag": false,
+        "flag": true,
         "variadic": false,
         "type": "boolean",
         "default": false
