@@ -185,8 +185,9 @@ Signed with the dedicated Hoodi KMS key (`HOODI_KMS_RELAYER_ID`); Hoodi never fa
 | `upgradeHoodiBeaconProofRouter`    | Upgrade the staking strategy to the `--implementation` deployed by `002_FixBeaconProofForkRouter`     |
 
 In Talos, select `deposit_to_hoodi_staking_strategy` or
-`withdraw_from_hoodi_staking_strategy`, set `--amount` to a positive decimal in
-WETH (for example `40` or `0.5`), and use **Run now**. Keep both schedules disabled.
+`withdraw_from_hoodi_staking_strategy`. Edit the stored command to include one
+positive WETH amount (for example `--amount 40` or `--amount 0.5`), save it,
+and use **Run now**. Keep both schedules disabled.
 Add `--dryrun` to simulate the Vault call. Each run without `--dryrun` moves the
 specified amount again, so check the transaction receipt before retrying.
 
