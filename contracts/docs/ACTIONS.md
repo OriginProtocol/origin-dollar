@@ -136,14 +136,61 @@ each run (see notes in `seed_schedules.sql`).
 | --------------------------- | ------------------------------------------------------------------------------------ |
 | `proposeVaultStrategyMoves` | Simulate and propose ordered SuperOETH strategy movements to the Strategist 2/8 Safe |
 
+## Manual validator actions on Mainnet and Hoodi
+
+Both `stakeValidator` and `withdrawValidator` simulate the exact strategy call
+with the network's validator registrator before submitting it. Add `--dryrun`
+or `--dryrun=true` to stop after simulation. Remove the flag to submit.
+The runner rejects unknown options, repeated flags and invalid booleans.
+
+Use a decimal ETH amount with at most nine decimal places. A first deposit
+requires the operator's signature and deposit message root. For top-ups, omit
+both fields and use a verified or active validator. The minimum deposit is
+1 ETH. Check the receipt and validator state before retrying any operation.
+
+Withdrawals require an explicit amount. **Zero requests a full exit.** For
+partial withdrawals use a positive amount. The relayer reads the EIP-7002 fee
+before each request and refuses quotes above 1,000 wei. A successful simulation
+or transaction does not guarantee that the consensus layer will accept the
+request. Check the validator status separately.
+
 ## Manual / on-demand — Hoodi
 
 Signed with the dedicated Hoodi KMS key (`HOODI_KMS_RELAYER_ID`); Hoodi never falls back to the production key.
 
-| Action                          | Description                                                                                           |
-| ------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| `claimHoodiGovernance`          | Claim governance of the fresh OETH, vault and staking strategy proxies once roles point at the signer |
-| `upgradeHoodiBeaconProofRouter` | Upgrade the staking strategy to the `--implementation` deployed by `002_FixBeaconProofForkRouter`     |
+| Action                             | Description                                                                                           |
+| ---------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `claimHoodiGovernance`             | Claim governance of the fresh OETH, vault and staking strategy proxies once roles point at the signer |
+| `depositToHoodiStakingStrategy`    | Move `--amount` WETH from the OETH Vault to the compounding staking strategy                          |
+| `withdrawFromHoodiStakingStrategy` | Return `--amount` WETH from the compounding staking strategy to the OETH Vault                        |
+| `stakeValidator`                   | Stake strategy WETH with a new or previously verified Hoodi validator                                 |
+| `withdrawValidator`                | Request a partial withdrawal or full exit from a Hoodi validator                                      |
+| `upgradeHoodiBeaconProofRouter`    | Upgrade the staking strategy to the `--implementation` deployed by `002_FixBeaconProofForkRouter`     |
+
+In Talos, select `deposit_to_hoodi_staking_strategy` or
+`withdraw_from_hoodi_staking_strategy`, set `--amount` to a positive decimal in
+WETH (for example `40` or `0.5`), and use **Run now**. Keep both schedules disabled.
+Add `--dryrun` to simulate the Vault call. Each run without `--dryrun` moves the
+specified amount again, so check the transaction receipt before retrying.
+
+Both actions use the recorded Hoodi proxies and require the relayer to be the
+Vault strategist or governor. Deposits respect the Vault's withdrawal queue.
+Withdrawals use liquid WETH and ETH held by the strategy. Validator deposits
+and exits are separate operations.
+
+Use **Run now** on the disabled validator schedules below. Both use the Hoodi
+strategy proxy and check that the signer is its validator registrator.
+
+- `stake_validator_hoodi` takes `--pubkey` (0x-prefixed) and `--amount` in ETH.
+  For a new validator, use `--amount 1` and supply the operator's `--sig` and
+  `--deposit-message-root`. The action verifies the signature against Hoodi's
+  genesis fork version (`0x10000910`) and `0x02` withdrawal credentials for the
+  strategy proxy. Verify the new validator on-chain before starting another
+  first deposit. Remove both first-deposit fields before a top-up.
+- `withdraw_validator_hoodi` takes `--pubkey` and an explicit `--amount` in ETH.
+  Use a positive amount for a partial withdrawal or `--amount 0` for a full
+  exit. The strategy must track the validator as active or exiting. The request
+  goes through the execution layer and completes asynchronously.
 
 `upgradeHoodiBeaconProofRouter` reads the router from the implementation's
 `BEACON_PROOFS()` and checks, before sending anything, that the signer is the

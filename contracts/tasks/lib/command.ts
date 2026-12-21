@@ -1,4 +1,5 @@
 import { ethers } from "ethers";
+import type { ParamSpec } from "./action";
 import * as contracts from "./contracts";
 import * as deployments from "./deployments";
 import { getChainId, getNetworkName, getProvider } from "./network";
@@ -62,6 +63,8 @@ export function parseCli(argv: string[]): {
     }
     const separator = token.indexOf("=");
     const option = separator === -1 ? token : token.slice(0, separator);
+    if (!/^--[A-Za-z0-9][\w-]*$/.test(option))
+      throw new Error(`Invalid option '${option}'`);
     const key = kebabToCamel(option.slice(2));
     if (Object.prototype.hasOwnProperty.call(flags, key))
       throw new Error(`Option ${option} is repeated`);
@@ -79,6 +82,30 @@ export function parseCli(argv: string[]): {
   const network = typeof flags.network === "string" ? flags.network : undefined;
   delete flags.network;
   return { name, network, flags };
+}
+
+// Talos and ops use different catalogue shapes but must parse operator input identically.
+export function coerceActionParams(
+  specs: ParamSpec[],
+  flags: Record<string, string | boolean>
+): Record<string, unknown> {
+  // Only an addFlag declaration allows a Talos option without a value.
+  for (const spec of specs) {
+    if (!spec.isFlag && flags[spec.name] === true)
+      throw new Error(`--${camelToKebab(spec.name)} requires a value`);
+  }
+  return coerceParams(
+    specs.map((spec) => ({
+      name: spec.name,
+      type: spec.type,
+      description: spec.description,
+      optional: spec.isOptional,
+      flag: spec.isFlag,
+      variadic: false,
+      ...(spec.hasDefault ? { default: spec.defaultValue } : {}),
+    })),
+    flags
+  );
 }
 
 export function coerceParams(

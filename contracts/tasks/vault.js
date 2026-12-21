@@ -328,47 +328,45 @@ async function resolveAmounts(amounts, assetContracts) {
   return amountUnits;
 }
 
-async function depositToStrategy({ amounts, assets, symbol, strategy }, hre) {
+// CLI tasks supply symbols and decimal amounts. Talos supplies the validated,
+// signer-connected Vault and the exact addresses and units to simulate and send.
+async function resolveStrategyMove({ amounts, assets, symbol, strategy }, hre) {
   const signer = await getSigner();
-
   const { vault } = await getContracts(hre, symbol);
-
   const strategyAddr = await resolveStrategyAddress(strategy, hre);
-
   const { assetAddresses, assetContracts } = await resolveAssets(assets);
-
   const amountUnits = await resolveAmounts(amounts, assetContracts);
-
-  log(
-    `About to deposit to the ${strategy} strategy, amounts ${amounts} for assets ${assets}`
-  );
-  const tx = await vault
-    .connect(signer)
-    .depositToStrategy(strategyAddr, assetAddresses, amountUnits);
-  await logTxDetails(tx, "depositToStrategy");
+  return {
+    vault: vault.connect(signer),
+    strategy: strategyAddr,
+    assetAddresses,
+    amountUnits,
+  };
 }
 
-async function withdrawFromStrategy(
-  { amounts, assets, symbol, strategy },
-  hre
-) {
-  const signer = await getSigner();
-
-  const { vault } = await getContracts(hre, symbol);
-
-  const strategyAddr = await resolveStrategyAddress(strategy, hre);
-
-  const { assetAddresses, assetContracts } = await resolveAssets(assets);
-
-  const amountUnits = await resolveAmounts(amounts, assetContracts);
-
+async function moveStrategyAssets(method, params, hre) {
+  const { vault, strategy, assetAddresses, amountUnits } = hre
+    ? await resolveStrategyMove(params, hre)
+    : params;
+  const callArgs = [strategy, assetAddresses, amountUnits];
   log(
-    `About to withdraw from the ${strategy} strategy, amounts ${amounts} for assets ${assets}`
+    `${method} ${strategy}, amounts ${amountUnits} for assets ${assetAddresses}`
   );
-  const tx = await vault
-    .connect(signer)
-    .withdrawFromStrategy(strategyAddr, assetAddresses, amountUnits);
-  await logTxDetails(tx, "withdrawFromStrategy");
+  if (params.preflight || params.dryrun) {
+    await vault.callStatic[method](...callArgs);
+    if (params.dryrun) return;
+  }
+  const tx = await vault[method](...callArgs);
+  await logTxDetails(tx, method);
+  return tx;
+}
+
+function depositToStrategy(params, hre) {
+  return moveStrategyAssets("depositToStrategy", params, hre);
+}
+
+function withdrawFromStrategy(params, hre) {
+  return moveStrategyAssets("withdrawFromStrategy", params, hre);
 }
 
 async function withdrawAllFromStrategy({ symbol, strategy }, hre) {

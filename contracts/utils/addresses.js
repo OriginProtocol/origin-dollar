@@ -707,6 +707,8 @@ addresses.hoodi.SSV = "0x9F5d4Ec84fC4785788aB44F9de973cF34F7A038e";
 addresses.hoodi.SSVNetwork = "0x58410Bef803ECd7E63B23664C586A6DB72DAf59c";
 addresses.hoodi.beaconChainDepositContract =
   "0x00000000219ab540356cBB839Cbe05303d7705Fa";
+addresses.hoodi.beaconChainWithdrawRequest =
+  addresses.mainnet.beaconChainWithdrawRequest;
 addresses.hoodi.validatorRegistrator =
   "0x0B2d420bcb47E9996fF40E0CEd8e1E93a5a678ca";
 addresses.hoodi.mockBeaconRoots = "0xdCfcAE4A084AA843eE446f400B23aA7B6340484b";

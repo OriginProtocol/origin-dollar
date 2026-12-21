@@ -2228,11 +2228,19 @@
       {
         "name": "amount",
         "description": "Amount of ETH to withdraw from the validator. A zero amount is a full exit.",
-        "optional": true,
+        "optional": false,
         "flag": false,
         "variadic": false,
-        "type": "float",
-        "default": 0
+        "type": "string"
+      },
+      {
+        "name": "dryrun",
+        "description": "Simulate the withdrawal request without broadcasting",
+        "optional": true,
+        "flag": true,
+        "variadic": false,
+        "type": "boolean",
+        "default": false
       },
       {
         "name": "direct",
@@ -2315,7 +2323,7 @@
         "optional": false,
         "flag": false,
         "variadic": false,
-        "type": "float"
+        "type": "string"
       },
       {
         "name": "withdrawalCredentials",
@@ -2335,16 +2343,15 @@
       },
       {
         "name": "forkVersion",
-        "description": "Fork version of the beacon chain. Required for validating the BLS signature",
+        "description": "Genesis fork version. Must match the selected network if provided.",
         "optional": true,
         "flag": false,
         "variadic": false,
-        "type": "string",
-        "default": "00000000"
+        "type": "string"
       },
       {
         "name": "dryrun",
-        "description": "Do not call stakeEth on the strategy contract. Just log the params and verify the deposit signature",
+        "description": "Simulate the deposit without broadcasting",
         "optional": true,
         "flag": false,
         "variadic": false,

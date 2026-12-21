@@ -1,7 +1,12 @@
 const addresses = require("../utils/addresses");
 const { readFileSync } = require("fs");
 const path = require("path");
-const { formatUnits, parseUnits } = require("ethers/lib/utils");
+const {
+  formatUnits,
+  getAddress,
+  isHexString,
+  parseUnits,
+} = require("ethers/lib/utils");
 const { BigNumber } = require("ethers");
 
 const { getBlock } = require("../tasks/block");
@@ -9,18 +14,20 @@ const {
   calcDepositRoot,
   calcWithdrawalCredential,
 } = require("./beaconTesting");
+const { getWithdrawalRequestFee } = require("./beacon");
+const beacon = require("../utils/beacon");
 const {
   calcSlot,
-  getValidatorBalance,
+  parseValidatorAmount,
   getBeaconBlock,
   getValidators: getValidatorsBeacon,
   hashPubKey,
-} = require("../utils/beacon");
+  verifyDepositSignatureAndMessageRoot,
+} = beacon;
 const { getNetworkName } = require("./lib/network");
-const { getContractAt } = require("./lib/contracts");
+const { getContract, getContractAt } = require("./lib/contracts");
 const { getProvider } = require("./lib/network");
 const { getSigner } = require("../utils/signers");
-const { verifyDepositSignatureAndMessageRoot } = require("../utils/beacon");
 const { resolveContract } = require("../utils/resolvers");
 const { logTxDetails } = require("../utils/txLogger");
 const { toHex } = require("../utils/units");
@@ -33,15 +40,58 @@ const {
 
 const log = require("../utils/logger")("task:validator:compounding");
 
-const VALIDATOR_STATE_NON_REGISTERED = 0;
-const resolveCompoundingStakingContract = async () => {
+// Values from CompoundingStakingStrategy.ValidatorState.
+const NON_REGISTERED = 0;
+const VERIFIED = 3;
+const ACTIVE = 4;
+const EXITING = 5;
+const GENESIS_FORK_VERSION = { mainnet: "0x00000000", hoodi: "0x10000910" };
+const resolveCompoundingStakingContract = async (
+  abi = "CompoundingStakingStrategy"
+) => {
   const proxyName = "CompoundingStakingStrategyProxy";
   return {
-    creatingDepositState: VALIDATOR_STATE_NON_REGISTERED,
     proxyName,
-    strategy: await resolveContract(proxyName, "CompoundingStakingStrategy"),
+    strategy: await resolveContract(proxyName, abi),
   };
 };
+
+// Bind the manual actions to the proxy with the interface shared by both networks.
+const validatorActionsAbi = [
+  "function validatorRegistrator() view returns (address)",
+  "function vaultAddress() view returns (address)",
+  "function initialDepositAmountWei() view returns (uint256)",
+  "function validator(bytes32) view returns (uint8 state, uint40 index)",
+  "function stakeEth((bytes pubkey, bytes signature, bytes32 depositDataRoot), uint64)",
+  "function validatorWithdrawal(bytes, uint64) payable",
+  "event ETHStaked(bytes32 indexed pubKeyHash, bytes32 indexed pendingDepositRoot, bytes pubKey, uint256 amountWei)",
+];
+
+async function resolveValidatorStrategy(pubkey, signer) {
+  if (!isHexString(pubkey, 48)) {
+    throw new Error(
+      "--pubkey must be a 0x-prefixed 48-byte validator public key"
+    );
+  }
+  const { strategy } = await resolveCompoundingStakingContract(
+    validatorActionsAbi
+  );
+  const [account, registrator, vault, strategyVault, validator] =
+    await Promise.all([
+      signer.getAddress(),
+      strategy.validatorRegistrator(),
+      getContract("OETHVaultProxy"),
+      strategy.vaultAddress(),
+      strategy.validator(hashPubKey(pubkey)),
+    ]);
+  if (getAddress(account) !== registrator) {
+    throw new Error("Signer is not the validator registrator");
+  }
+  if (strategyVault !== vault.address) {
+    throw new Error("Staking strategy points to a different Vault");
+  }
+  return { strategy: strategy.connect(signer), state: validator.state };
+}
 
 const toNumber = (value) =>
   BigNumber.isBigNumber(value) ? value.toNumber() : value;
@@ -123,50 +173,65 @@ async function stakeValidator({
   forkVersion,
   signer: taskSigner,
 }) {
+  const amountGwei = parseValidatorAmount(amount);
+  if (amountGwei.lt(parseUnits("1", 9))) {
+    throw new Error("Validator deposits require at least 1 ETH");
+  }
   const signer = taskSigner || (await getSigner());
+  const { strategy: depositStrategy, state } = await resolveValidatorStrategy(
+    pubkey,
+    signer
+  );
 
-  const { creatingDepositState, strategy: depositStrategy } =
-    await resolveCompoundingStakingContract();
+  if (state === NON_REGISTERED) {
+    const cap = await depositStrategy.initialDepositAmountWei();
+    if (amountGwei.mul(1e9).gt(cap)) {
+      throw new Error(`First deposit exceeds the ${formatUnits(cap)} ETH cap`);
+    }
+    if (!sig || !depositMessageRoot) {
+      throw new Error(
+        "First deposit requires --sig and --deposit-message-root"
+      );
+    }
 
-  if (!withdrawalCredentials) {
-    withdrawalCredentials = calcWithdrawalCredential(
+    // Verify exactly the credentials the strategy will use on this network.
+    const credentials = calcWithdrawalCredential(
       "0x02",
       depositStrategy.address
     );
-  }
-
-  const amountWei = parseUnits(amount.toString(), 18);
-  const initialDepositAmountWei =
-    await depositStrategy.initialDepositAmountWei();
-  const validator = await depositStrategy.validator(hashPubKey(pubkey));
-  const isCreatingDeposit = BigNumber.from(validator.state).eq(
-    creatingDepositState
-  );
-
-  if (isCreatingDeposit) {
-    if (!sig) {
-      throw new Error(
-        `The signature is required for the first deposit to a registered validator. Deposit amount: ${formatUnits(
-          amountWei,
-          18
-        )} ETH, initial deposit cap: ${formatUnits(
-          initialDepositAmountWei,
-          18
-        )} ETH`
-      );
+    const version = GENESIS_FORK_VERSION[getNetworkName()];
+    if (!version) throw Error("Unsupported validator deposit network");
+    if (
+      forkVersion !== undefined &&
+      forkVersion.replace(/^0x/, "") !== version.slice(2)
+    ) {
+      throw Error("Deposit fork version does not match the network");
+    }
+    if (
+      withdrawalCredentials !== undefined &&
+      withdrawalCredentials.toLowerCase().replace(/^0x/, "") !==
+        credentials.slice(2)
+    ) {
+      throw Error("Withdrawal credentials do not match the strategy");
     }
     await verifyDepositSignatureAndMessageRoot({
       pubkey,
-      withdrawalCredentials,
+      withdrawalCredentials: credentials,
       amount,
       signature: sig,
       depositMessageRoot,
-      forkVersion,
+      forkVersion: version,
     });
   } else {
-    // The signatures doesn't mater after the first deposit
-    sig =
-      "0x000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001";
+    if (state !== VERIFIED && state !== ACTIVE) {
+      throw Error("Top-ups require a verified or active validator");
+    }
+    // A retry of a first deposit must never silently turn into a top-up.
+    if (sig !== undefined || depositMessageRoot !== undefined) {
+      throw Error("Top-ups must omit --sig and --deposit-message-root");
+    }
+    // The beacon chain ignores the signature for a top-up.
+    sig = "0x" + "00".repeat(95) + "01";
   }
 
   const depositDataRoot = await calcDepositRoot(
@@ -177,23 +242,18 @@ async function stakeValidator({
     amount
   );
 
-  const amountGwei = parseUnits(amount.toString(), 9);
-
+  const validatorStakeData = { pubkey, signature: sig, depositDataRoot };
+  log(
+    `Staking ${amount} ETH with validator ${pubkey}, deposit root ${depositDataRoot}`
+  );
+  await depositStrategy.callStatic.stakeEth(validatorStakeData, amountGwei);
   if (dryrun) {
-    console.log(`About to stake ${amount} ETH to validator with`);
-    console.log(`  pubkey         : ${pubkey}`);
-    console.log(`  signature      : ${sig}`);
-    console.log(`  depositDataRoot: ${depositDataRoot}`);
+    console.log(
+      `Deposit simulation succeeded. Deposit data root: ${depositDataRoot}`
+    );
     return;
   }
-
-  log(
-    `About to stake ${amount} ETH to validator with pubkey ${pubkey}, deposit root ${depositDataRoot} and signature ${sig}`
-  );
-  const validatorStakeData = { pubkey, signature: sig, depositDataRoot };
-  const tx = await depositStrategy
-    .connect(signer)
-    .stakeEth(validatorStakeData, amountGwei);
+  const tx = await depositStrategy.stakeEth(validatorStakeData, amountGwei);
   const receipt = await logTxDetails(tx, "stakeETH");
 
   const eventTopic = depositStrategy.interface.getEventTopic("ETHStaked");
@@ -405,45 +465,32 @@ async function autoValidatorDeposits({
   }
 }
 
-async function withdrawValidator({ pubkey, amount, signer }) {
-  if (amount === undefined) {
-    throw new Error(
-      "Withdrawal amount is required. Use an explicit amount of 0 only for a full validator exit."
-    );
+async function withdrawValidator({ pubkey, amount, signer, dryrun }) {
+  const amountGwei = parseValidatorAmount(amount);
+  const { strategy, state } = await resolveValidatorStrategy(pubkey, signer);
+  if (state !== ACTIVE && state !== EXITING) {
+    throw Error("Withdrawals require an active or exiting validator");
   }
-  if (typeof amount !== "number" || !Number.isFinite(amount) || amount < 0) {
-    throw new Error("Withdrawal amount must be a non-negative number.");
+  // The runner's beacon provider is mainnet-only. The balance is informational.
+  if (getNetworkName() === "mainnet") {
+    const balance = await beacon.getValidatorBalance(pubkey);
+    log(`Validator balance: ${formatUnits(balance, 9)} ETH`);
   }
-
-  const { strategy } = await resolveCompoundingStakingContract();
-
-  /// Get the validator's balance
-  const balance = await getValidatorBalance(pubkey);
-
-  const isFullExit = amount === 0;
-  const amountGwei = isFullExit ? 0 : parseUnits(amount.toString(), 9);
-  if (isFullExit) {
-    log(
-      `About to fully exit validator with balance ${formatUnits(
-        balance,
-        9
-      )} ETH and pubkey ${pubkey}`
+  const request = amountGwei.isZero()
+    ? "full exit"
+    : `${amount} ETH withdrawal`;
+  const value = await getWithdrawalRequestFee(signer);
+  log(
+    `Requesting ${request} for validator ${pubkey} via ${strategy.address} with fee ${value} wei`
+  );
+  await strategy.callStatic.validatorWithdrawal(pubkey, amountGwei, { value });
+  if (dryrun) {
+    console.log(
+      `Withdrawal simulation succeeded for ${request} with fee ${value} wei`
     );
-  } else {
-    log(
-      `About to partially withdraw ${formatUnits(
-        amountGwei,
-        9
-      )} ETH from validator with balance ${formatUnits(
-        balance,
-        9
-      )} ETH and pubkey ${pubkey}`
-    );
+    return;
   }
-  // Send 1 wei of value to cover the request withdrawal fee
-  const tx = await strategy
-    .connect(signer)
-    .validatorWithdrawal(pubkey, amountGwei, { value: 1 });
+  const tx = await strategy.validatorWithdrawal(pubkey, amountGwei, { value });
   await logTxDetails(tx, "validatorWithdrawal");
 }
 

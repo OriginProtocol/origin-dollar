@@ -1,5 +1,11 @@
 const assert = require("node:assert/strict");
-const { coerceParams, taskHandler, parseCli } = require("../lib/command");
+const {
+  coerceActionParams,
+  coerceParams,
+  taskHandler,
+  parseCli,
+} = require("../lib/command");
+const { ParamBuilder, types } = require("../lib/action");
 const deployments = require("../lib/deployments");
 const { rpcUrlFor } = require("../lib/network");
 const { getOptionalSigner } = require("../lib/signer");
@@ -25,6 +31,44 @@ const params = [
 ];
 
 describe("ops CLI parsing", function () {
+  it("distinguishes Talos flags from boolean parameters that require values", () => {
+    const builder = new ParamBuilder();
+    builder
+      .addFlag("dryrun")
+      .addOptionalParam("confirm", "", false, types.boolean);
+    assert.throws(
+      () => coerceActionParams(builder.params, { confirm: true }),
+      /requires a value/
+    );
+    assert.deepEqual(coerceActionParams(builder.params, { dryrun: true }), {
+      dryrun: true,
+      confirm: false,
+    });
+    assert.deepEqual(
+      coerceActionParams(builder.params, { dryrun: "false", confirm: "true" }),
+      { dryrun: false, confirm: true }
+    );
+  });
+
+  it("preserves validator amounts as strings and never defaults to an exit", () => {
+    const { commandByName } = require("../commands");
+    for (const command of ["stakeValidator", "withdrawValidator"]) {
+      const { params } = commandByName.get(command);
+      const pubkey = "0x" + "ab".repeat(48);
+      assert.throws(
+        () => coerceParams(params, { pubkey }),
+        /--amount is required/
+      );
+      const args = coerceParams(params, {
+        pubkey,
+        amount: "1.00000000000000001",
+        dryrun: "true",
+      });
+      assert.equal(args.amount, "1.00000000000000001");
+      assert.equal(args.dryrun, true);
+    }
+  });
+
   it("parses kebab-case options and coerces catalogue types", function () {
     const parsed = parseCli([
       "mine",

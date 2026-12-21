@@ -14,6 +14,7 @@ const fetchImpl =
     ? globalThis.fetch.bind(globalThis)
     : (...args) =>
         import("node-fetch").then(({ default: fetch }) => fetch(...args));
+const esmImport = new Function("specifier", "return import(specifier)");
 
 const SLOTS_PER_EPOCH = 32;
 const BEACON_STATE_FETCH_TIMEOUT_MS = 15 * 60 * 1000;
@@ -269,6 +270,19 @@ const concatProof = (proof) => {
   return witnessBytes;
 };
 
+// EIP-7002 treats zero as a full exit. Never round through a JS number.
+function parseValidatorAmount(amount) {
+  if (typeof amount !== "string" || !/^(?:\d+|\d*\.\d{1,9})$/.test(amount)) {
+    throw Error(
+      "--amount must be a non-negative ETH decimal with at most 9 decimal places"
+    );
+  }
+  const gwei = parseUnits(amount, 9);
+  if (gwei.gt("18446744073709551615"))
+    throw Error("--amount exceeds uint64 Gwei");
+  return gwei;
+}
+
 const hashPubKey = (pubKey) => {
   // Ensure pubKey is a hex string or Buffer
   const pubKeyBytes = ethers.utils.arrayify(pubKey);
@@ -510,13 +524,13 @@ const verifyDepositSignatureAndMessageRoot = async ({
   forkVersion, // fork version
 }) => {
   // Can not import via require since these packages support only ESM mode
-  const bls = await import("@chainsafe/bls");
-  const { ssz } = await import("@lodestar/types/phase0");
-  const { computeDomain, computeSigningRoot } = await import(
+  const bls = await esmImport("@chainsafe/bls");
+  const { ssz } = await esmImport("@lodestar/types/phase0");
+  const { computeDomain, computeSigningRoot } = await esmImport(
     "@lodestar/state-transition"
   );
-  const { DOMAIN_DEPOSIT } = await import("@lodestar/params");
-  const { fromHex } = await import("@lodestar/utils");
+  const { DOMAIN_DEPOSIT } = await esmImport("@lodestar/params");
+  const { fromHex } = await esmImport("@lodestar/utils");
 
   log("Validating BLS deposit message signature");
   log(`pubkey: ${pubkey}`);
@@ -584,6 +598,7 @@ module.exports = {
   getValidator,
   getValidators,
   getValidatorBalance,
+  parseValidatorAmount,
   getEpoch,
   hashPubKey,
   serializeUint64,
