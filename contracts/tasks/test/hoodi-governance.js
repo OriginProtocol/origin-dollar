@@ -100,6 +100,30 @@ describe("Fresh Hoodi governance handoff", () => {
     expect(error.message).to.include("not configured for this relayer");
     expect(claims).to.deep.equal([]);
   });
+  it("rejects a different validator registrator before sending transactions", async () => {
+    const { action, claims, strategy } = loadAction();
+    strategy.validatorRegistrator = async () => BOOTSTRAP;
+    let error;
+    try {
+      await action.run(context);
+    } catch (e) {
+      error = e;
+    }
+    expect(error.message).to.include("not configured for this relayer");
+    expect(claims).to.deep.equal([]);
+  });
+  it("rejects a strategy wired to another vault before sending transactions", async () => {
+    const { action, claims, strategy } = loadAction();
+    strategy.vaultAddress = async () => "old-vault";
+    let error;
+    try {
+      await action.run(context);
+    } catch (e) {
+      error = e;
+    }
+    expect(error.message).to.include("not configured for this relayer");
+    expect(claims).to.deep.equal([]);
+  });
   it("rejects a different vault token before sending transactions", async () => {
     const { action, claims, vault } = loadAction();
     vault.oToken = async () => "old-token";

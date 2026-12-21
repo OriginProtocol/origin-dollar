@@ -8,6 +8,7 @@ import { getChainId, getProvider } from "./network";
 // CJS util.
 import {
   AWS_KMS_REGION,
+  createKmsSigner,
   hasAwsKmsCredentials,
   resolveKmsRelayerId,
 } from "../../utils/signersStandalone";
@@ -78,12 +79,8 @@ export async function getSigner(
 
   // 1. AWS KMS (production) — reuse the existing purrikey ethers signer.
   if (hasAwsKmsCredentials()) {
-    const relayerId = resolveKmsRelayerId({
-      ...context,
-      chainId: getChainId(),
-    });
     return maybeWrap(
-      new DirectKmsTransactionSigner(relayerId, provider, AWS_KMS_REGION)
+      createKmsSigner({ ...context, chainId: getChainId() }, provider)
     );
   }
 

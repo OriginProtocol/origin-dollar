@@ -42,6 +42,9 @@ const {
 const {
   address: hoodiCompoundingStakingSSVStrategyProxy,
 } = require("../deployments/hoodi/CompoundingStakingSSVStrategyProxy.json");
+const {
+  address: hoodiCompoundingStakingStrategyProxy,
+} = require("../deployments/hoodi/CompoundingStakingStrategyProxy.json");
 
 const log = require("../utils/logger")("task:beacon");
 const MAX_DATE_MS = 8640000000000000n;
@@ -79,6 +82,10 @@ const getKnownWithdrawalStrategies = (networkName) => {
       {
         label: "CompoundingStakingSSVStrategyProxy",
         address: hoodiCompoundingStakingSSVStrategyProxy,
+      },
+      {
+        label: "CompoundingStakingStrategyProxy",
+        address: hoodiCompoundingStakingStrategyProxy,
       },
     ];
   }

@@ -6,6 +6,7 @@ const log = require("./logger")("utils:signers");
 // alias talos-prod-evm-signer). Overridden by KMS_RELAYER_ID in prod.
 const DEFAULT_KMS_RELAYER_ID = "f153abb3-12be-4fa4-be0d-bceeb796ff3e";
 const AWS_KMS_REGION = "us-east-1";
+const HOODI_CHAIN_ID = 560048;
 
 // Task specific relayer overrides.
 const TASK_KMS_RELAYER_ID_OVERRIDES = {};
@@ -36,9 +37,12 @@ const hasAwsKmsCredentials = () => {
 /** @param {{ relayerId?: string, taskName?: string, chainId?: number }} [context] */
 const resolveKmsRelayerId = (context) => {
   const { chainId, relayerId, taskName } = { ...signerContext, ...context };
-  if (Number(chainId) === 560048) {
+  if (Number(chainId) === HOODI_CHAIN_ID) {
     if (!process.env.HOODI_KMS_RELAYER_ID) {
       throw new Error("HOODI_KMS_RELAYER_ID is required for the Hoodi signer");
+    }
+    if (relayerId && relayerId !== process.env.HOODI_KMS_RELAYER_ID) {
+      log(`Ignoring relayer-id "${relayerId}" on Hoodi`);
     }
     return process.env.HOODI_KMS_RELAYER_ID;
   }
@@ -50,6 +54,47 @@ const resolveKmsRelayerId = (context) => {
   }
   // Prefer the env-injected key id; the default is the new-org production key.
   return process.env.KMS_RELAYER_ID || DEFAULT_KMS_RELAYER_ID;
+};
+
+class UnavailableKmsSigner extends ethers.Signer {
+  constructor(provider, reason) {
+    super();
+    ethers.utils.defineReadOnly(this, "provider", provider);
+    this.reason = reason;
+  }
+
+  connect(provider) {
+    return new UnavailableKmsSigner(provider, this.reason);
+  }
+
+  async getAddress() {
+    throw new Error(this.reason);
+  }
+
+  async signMessage() {
+    throw new Error(this.reason);
+  }
+
+  async signTransaction() {
+    throw new Error(this.reason);
+  }
+}
+
+/**
+ * @param {{ relayerId?: string, taskName?: string, chainId?: number }} context
+ * @returns {ethers.Signer}
+ */
+const createKmsSigner = (context, provider) => {
+  try {
+    return new DirectKmsTransactionSigner(
+      resolveKmsRelayerId(context),
+      provider,
+      AWS_KMS_REGION
+    );
+  } catch (error) {
+    if (Number(context.chainId) !== HOODI_CHAIN_ID) throw error;
+    return new UnavailableKmsSigner(provider, error.message);
+  }
 };
 
 const withTaskSignerContext = async (context, fn) => {
@@ -67,12 +112,7 @@ const withTaskSignerContext = async (context, fn) => {
 
 const getKmsSigner = async (hre) => {
   const { chainId } = await hre.ethers.provider.getNetwork();
-  const relayerId = resolveKmsRelayerId({ ...signerContext, chainId });
-  return new DirectKmsTransactionSigner(
-    relayerId,
-    hre.ethers.provider,
-    AWS_KMS_REGION
-  );
+  return createKmsSigner({ ...signerContext, chainId }, hre.ethers.provider);
 };
 
 /**
@@ -109,6 +149,7 @@ module.exports = {
   hasAwsKmsCredentials,
   withTaskSignerContext,
   resolveKmsRelayerId,
+  createKmsSigner,
   DEFAULT_KMS_RELAYER_ID,
   AWS_KMS_REGION,
 };

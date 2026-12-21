@@ -2,7 +2,15 @@ import { ethers } from "ethers";
 import { action } from "../lib/action";
 import { getContract, getContractAt } from "../lib/contracts";
 
-// Fresh descriptors are written by make deploy-hoodi before this action is run.
+const vaultAbi = [
+  "function strategistAddr() view returns (address)",
+  "function oToken() view returns (address)",
+];
+const strategyAbi = [
+  "function validatorRegistrator() view returns (address)",
+  "function vaultAddress() view returns (address)",
+];
+
 action({
   name: "claimHoodiGovernance",
   chains: [560048],
@@ -11,13 +19,13 @@ action({
   run: async ({ signer, log }) => {
     const account = (await signer.getAddress()).toLowerCase();
     const vault = await getContractAt(
-      "OETHVault",
+      vaultAbi,
       (
         await getContract("OETHVaultProxy")
       ).address
     );
     const strategy = await getContractAt(
-      "CompoundingStakingStrategy",
+      strategyAbi,
       (
         await getContract("CompoundingStakingStrategyProxy")
       ).address
@@ -31,12 +39,7 @@ action({
       throw new Error(
         "Fresh Hoodi contracts are not configured for this relayer"
       );
-    const token = await getContractAt(
-      "OETH",
-      (
-        await getContract("OETHProxy")
-      ).address
-    );
+    const token = await getContract("OETHProxy");
     if ((await vault.oToken()).toLowerCase() !== token.address.toLowerCase()) {
       throw new Error("Hoodi token/vault mismatch");
     }

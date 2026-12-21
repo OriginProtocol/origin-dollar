@@ -8,6 +8,7 @@ const GOVERNOR = "0x000000000000000000000000000000000000cafe";
 const OTHER = "0x00000000000000000000000000000000000a11ce";
 const ZERO = "0x0000000000000000000000000000000000000000";
 const ACTIVATION = 1797361944;
+const IMPLEMENTATION = "0x00000000000000000000000000000000000001aa";
 
 function loadAction() {
   let activeImplementation = "old-implementation";
@@ -34,7 +35,7 @@ function loadAction() {
     },
   };
   const candidate = {
-    address: "implementation",
+    address: IMPLEMENTATION,
     vaultAddress: async () => "vault",
     platformAddress: async () => ZERO,
     BEACON_PROOFS: async () => "router",
@@ -46,15 +47,18 @@ function loadAction() {
     }),
     LEGACY_BEACON_PROOFS: async () => "legacy",
     GLOAS_BEACON_PROOFS: async () => "gloas",
-    verifierForTimestamp: async (timestamp) =>
-      timestamp === 0 ? "legacy" : "gloas",
+    verifierForTimestamp: async (timestamp) => {
+      if (timestamp <= ACTIVATION) return "legacy";
+      if (timestamp < ACTIVATION + 384)
+        throw new Error("Gloas transition delay");
+      return "gloas";
+    },
   };
   const byName = {
     CompoundingStakingStrategyProxy: strategy,
     CompoundingStakingStrategy: candidate,
     BeaconProofsForkRouter: router,
     BeaconProofs: { address: "legacy" },
-    BeaconProofsGloas: { address: "gloas" },
     OETHVaultProxy: { address: "vault" },
   };
   const source = fs.readFileSync(
@@ -74,6 +78,7 @@ function loadAction() {
           action: (a) => {
             action = a;
           },
+          types: { string: { name: "string" } },
         };
       if (name === "../lib/contracts") {
         return {
@@ -92,6 +97,7 @@ function loadAction() {
 
 const context = {
   signer: { getAddress: async () => GOVERNOR },
+  args: { implementation: IMPLEMENTATION },
   log: { info() {} },
 };
 
@@ -106,12 +112,44 @@ async function expectFailure(action, ctx, message) {
 }
 
 describe("Hoodi fork router upgrade", () => {
-  it("uses the governor to upgrade the recorded implementation once", async () => {
+  it("uses the governor to upgrade the given implementation once", async () => {
     const { action, upgrades } = loadAction();
     expect(action.chains).to.deep.equal([560048]);
     await action.run(context);
     await action.run(context);
-    expect(upgrades).to.deep.equal(["implementation"]);
+    expect(upgrades).to.deep.equal([IMPLEMENTATION]);
+  });
+
+  it("requires the implementation flag", () => {
+    const { action } = loadAction();
+    const params = [];
+    action.params({
+      addParam: (...p) => params.push(p),
+      addOptionalParam: (...p) => params.push(p),
+    });
+    expect(params.map(([name]) => name)).to.deep.equal(["implementation"]);
+    expect(params[0][2]).to.equal(undefined);
+  });
+
+  it("rejects an invalid implementation address", async () => {
+    const { action, upgrades } = loadAction();
+    await expectFailure(
+      action,
+      { ...context, args: { implementation: "implementation" } },
+      "Invalid implementation address"
+    );
+    expect(upgrades).to.deep.equal([]);
+  });
+
+  it("rejects a router whose Gloas verifier is the legacy verifier", async () => {
+    const { action, upgrades, router } = loadAction();
+    router.GLOAS_BEACON_PROOFS = async () => "legacy";
+    await expectFailure(
+      action,
+      context,
+      "Unexpected Hoodi proof router configuration"
+    );
+    expect(upgrades).to.deep.equal([]);
   });
 
   it("rejects a signer that is not the governor", async () => {
@@ -124,13 +162,37 @@ describe("Hoodi fork router upgrade", () => {
     expect(upgrades).to.deep.equal([]);
   });
 
-  it("rejects an implementation pointing to a different router", async () => {
+  it("rejects an implementation wired to a different vault", async () => {
     const { action, upgrades, candidate } = loadAction();
-    candidate.BEACON_PROOFS = async () => "old-router";
+    candidate.vaultAddress = async () => "other-vault";
     await expectFailure(
       action,
       context,
       "Unexpected Hoodi strategy configuration"
+    );
+    expect(upgrades).to.deep.equal([]);
+  });
+
+  it("rejects a router that switches to Gloas before activation", async () => {
+    const { action, upgrades, router } = loadAction();
+    router.verifierForTimestamp = async (timestamp) =>
+      timestamp === 0 ? "legacy" : "gloas";
+    await expectFailure(
+      action,
+      context,
+      "Unexpected Hoodi proof router configuration"
+    );
+    expect(upgrades).to.deep.equal([]);
+  });
+
+  it("rejects a router without the transition delay", async () => {
+    const { action, upgrades, router } = loadAction();
+    router.verifierForTimestamp = async (timestamp) =>
+      timestamp <= ACTIVATION ? "legacy" : "gloas";
+    await expectFailure(
+      action,
+      context,
+      "Unexpected Hoodi proof router configuration"
     );
     expect(upgrades).to.deep.equal([]);
   });
