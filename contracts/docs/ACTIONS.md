@@ -14,6 +14,23 @@ runner works.
 Cron times are UTC. Enable state and operational caveats (e.g. "do not enable",
 `permissioned`) are managed in `seed_schedules.sql`, not here.
 
+## Runner rollout checklist for CLI changes
+
+Seed inserts use `ON CONFLICT DO NOTHING`, so the stored commands can differ
+from the seed file. Complete these checks before releasing a runner with parser changes.
+
+- [ ] Read the current production schedules, including disabled manual actions,
+      with `SELECT name, enabled, command FROM schedules WHERE product = 'origin-dollar'`.
+- [ ] Validate each stored command offline without running it or loading a signer.
+      Use Talos's `commandToExecutableArgv`, pass the arguments after `tasks/run.ts`
+      to `parseCli`, then call `coerceActionParams` with the action's registered
+      parameters and the parsed flags.
+- [ ] Compare the resulting network and arguments with the deployed runner.
+      Check for unknown or repeated flags, positional arguments and changes in
+      meaning such as `--dryrun=true`. Correct affected schedules and recheck
+      them before rollout. Record any required inputs intentionally left blank
+      on disabled manual actions.
+
 ## OToken rebases
 
 | Action                 | Network | Cron             | Description                                                                                                                               |
