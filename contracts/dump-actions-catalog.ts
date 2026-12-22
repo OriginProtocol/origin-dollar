@@ -15,8 +15,14 @@ import { registry } from "./tasks/lib/action";
 const TALOS_PARAM_ALLOWLISTS: Record<string, Set<string>> = {
   cowHarvest: new Set(["dryrun", "slippageBps"]),
   removeValidator: new Set(["pubkey"]),
-  stakeValidator: new Set(["amount", "depositMessageRoot", "pubkey", "sig"]),
-  withdrawValidator: new Set(["amount", "pubkey"]),
+  stakeValidator: new Set([
+    "amount",
+    "depositMessageRoot",
+    "pubkey",
+    "sig",
+    "dryrun",
+  ]),
+  withdrawValidator: new Set(["amount", "pubkey", "dryrun"]),
 };
 
 function camelToKebab(s: string): string {
