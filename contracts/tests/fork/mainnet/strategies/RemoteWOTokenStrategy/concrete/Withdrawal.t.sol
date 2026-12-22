@@ -12,7 +12,6 @@ import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 
 // --- Project imports
 import {IVault} from "contracts/interfaces/IVault.sol";
-import {VaultStorage} from "contracts/vault/VaultStorage.sol";
 
 /// @notice The two-leg withdrawal against the real OETH vault withdrawal queue.
 ///
@@ -133,16 +132,33 @@ contract Fork_RemoteWOTokenStrategy_Withdrawal_Test is Fork_RemoteWOTokenStrateg
     ///      fork block can be short of WETH, which makes the claim revert "Queue pending
     ///      liquidity"), then claim and check it landed.
     function _claimWithLiquidity() internal {
-        vm.warp(block.timestamp + 11 days);
-        vm.roll(block.number + 1);
+        vm.warp(vm.getBlockTimestamp() + 11 days);
+        vm.roll(vm.getBlockNumber() + 1);
 
-        IVault vault = IVault(Mainnet.OETHVaultProxy);
-        VaultStorage.WithdrawalQueueMetadata memory meta = vault.withdrawalQueueMetadata();
-        uint256 shortfall = meta.queued > meta.claimable ? meta.queued - meta.claimable : 0;
-        deal(Mainnet.WETH, address(vault), IERC20(Mainnet.WETH).balanceOf(address(vault)) + shortfall);
-        vault.addWithdrawalQueueLiquidity();
+        _fundWithdrawalQueue();
 
         remote.claimRemoteWithdrawal();
         assertEq(remote.outstandingRequestId(), REQUEST_ID_EMPTY, "claim did not land");
+    }
+
+    /// @dev Cover the OETH vault's queue shortfall (queued - claimable) with a real mint. The mint
+    ///      raises the OETH supply and the vault's backing together, so the claim still passes the
+    ///      vault's backing check; dealing WETH straight to the vault would create value from
+    ///      nothing. No-op when the queue is already funded.
+    function _fundWithdrawalQueue() internal {
+        IVault vault = IVault(Mainnet.OETHVaultProxy);
+        uint256 queued = vault.withdrawalQueueMetadata().queued;
+        uint256 claimable = vault.withdrawalQueueMetadata().claimable;
+        if (queued == claimable) return;
+
+        address funder = makeAddr("QueueFunder");
+        uint256 amount = queued - claimable;
+        deal(Mainnet.WETH, funder, amount);
+        vm.startPrank(funder);
+        IERC20(Mainnet.WETH).approve(address(vault), amount);
+        // The vault adds newly minted WETH to the withdrawal queue before anything else.
+        vault.mint(amount);
+        vm.stopPrank();
+        assertEq(vault.withdrawalQueueMetadata().claimable, queued, "queue not funded");
     }
 }

@@ -22,8 +22,13 @@ contract Smoke_Concrete_UniswapV4ERC4626RebalanceModule_Test is Smoke_UniswapV4E
         assertTrue(module.hasRole(module.OPERATOR_ROLE(), CrossChain.talosRelayer));
     }
 
-    function test_module_isEnabledOnTheLiquiditySafe() public view {
+    function test_module_isEnabledOnTheLiquiditySafe() public {
         assertEq(module.safeContract(), safe);
+        // The Safe disabled this module on 2026-10-20 (block 26232549), for the liquidity module
+        // (010). Skips while it stays disabled, runs again if the Safe enables it.
+        if (!ISafeModules(safe).isModuleEnabled(address(module))) {
+            vm.skip(true, "UniswapV4ERC4626RebalanceModule (009) is disabled on the liquidity Safe");
+        }
         assertTrue(ISafeModules(safe).isModuleEnabled(address(module)));
     }
 

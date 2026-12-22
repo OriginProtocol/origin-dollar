@@ -19,7 +19,7 @@ Deployed on Ethereum Mainnet, Base, Arbitrum, Plume, Hoodi, and HyperEVM. Origin
 ```bash
 cd contracts
 cp dev.env .env          # Set MAINNET_PROVIDER_URL to an Alchemy/Infura endpoint
-make install             # foundryup (v1.8.3), forge soldeer install, install-deps.sh, pnpm i
+make install             # foundryup (version pinned in the Makefile), forge soldeer install, install-deps.sh, pnpm i
 ```
 
 Key `.env` variables: `MAINNET_PROVIDER_URL` (required), `BASE_PROVIDER_URL`, `ARBITRUM_PROVIDER_URL`, `HYPEREVM_PROVIDER_URL`, `BEACON_PROVIDER_URL` (beacon-proof fork tests), and optional `FORK_BLOCK_NUMBER_<CHAIN>` pins for Foundry fork tests (unset = latest block; refresh with `make update-fork-blocks`). The ops CLI and `anvil.sh` also resolve Ethereum from `MAINNET_PROVIDER_URL` (legacy fallback: `PROVIDER_URL`).
@@ -61,6 +61,17 @@ make build-tests-unit          # also: build-tests, build-tests-fork, build-test
 ```
 `make` with no target runs `forge fmt scripts/ tests/` and then builds.
 
+### Compilers
+
+Two compilers, pinned at the top of the `Makefile` together with the Foundry release (`SOLAR`, `SOLC`, `FOUNDRY`; CI reads them from there):
+
+- **Solar** builds and tests (`make build*`, `make test*`, `make coverage`): a full build takes a few seconds.
+- **solc** builds anything that deploys or simulates a deployment (`make deploy-*`, `make simulate`) and the contract size check in CI: that is the bytecode that goes on-chain and gets verified. These targets always wipe `out/` and `cache/` first and refuse to go on if `out/` holds anything not built by solc. `make gas` and `make snapshot` run on solc too, so that their numbers describe that bytecode.
+
+A bare `forge build` / `forge test` uses solc (`solc_version` in `foundry.toml`); pass `--use solar:<version>` for Solar. `out/` is shared: the make targets wipe it when it was built by the other compiler, bare forge commands do not. `DeployManager` refuses a deploy script built by Solar when it runs as a `forge script`.
+
+Solar reuses an earlier `block.timestamp` / `block.number` read after a `vm.warp` / `vm.roll` in the same function. In tests and deploy scripts, read the clock with `vm.getBlockTimestamp()` / `vm.getBlockNumber()`; `make lint-forge` reports the reads that can go stale.
+
 ### Lint & Format
 ```bash
 forge fmt scripts/ tests/      # Foundry-tree Solidity (tests + deploy scripts)
@@ -68,7 +79,7 @@ pnpm prettier:sol              # contracts/**/*.sol (prettier-plugin-solidity)
 pnpm prettier:js               # JS (tasks, scripts, deploy, utils)
 pnpm prettier:ts               # TS (tasks/actions, tasks/lib)
 pnpm lint                      # eslint (JS + TS) and solhint
-make lint-imports              # forge lint: unused imports in scripts/ and tests/
+make lint-forge                # forge lint on scripts/ and tests/: unused imports, stale clock reads under Solar
 ```
 
 ### Tests (Foundry)
@@ -82,9 +93,9 @@ make coverage                  # lcov; make coverage-html for a browsable report
 make gas                       # forge test --gas-report
 ```
 
-The `make test-*` targets rebuild the relevant trees first. Bare `forge test` does **not**: tests deploy contracts with `vm.deployCode`, which reads compiled artifacts, so after changing contract source you must `forge build contracts/` or a bare `forge test` silently tests stale code.
+The `make test-*` targets build the relevant trees first. A bare `forge test` compiles `contracts/` and the tests it runs, and recompiles what changed: a modified contract is picked up even though tests only reach it through `vm.deployCode`. It does **not** compile the deploy scripts that smoke tests load from `out/`: run `forge build scripts/deploy/` before a bare `forge test` on `tests/smoke/`.
 
-Fork and smoke tests fork the chain from the `*_PROVIDER_URL` variables and pin blocks via `FORK_BLOCK_NUMBER_<CHAIN>`. Test conventions (unit vs fork vs smoke, concrete vs fuzz, interface-only testing) are documented in `tests/README.md` — read it before writing tests.
+Fork and smoke tests fork the chain from the `*_PROVIDER_URL` variables and pin blocks via `FORK_BLOCK_NUMBER_<CHAIN>`. In CI they run on a block pinned once a night, whose state forge reads from a cache instead of the RPC (see `.github/workflows/foundry.yml` and `nightly.yml`); the nightly run also repeats the unit, fork and smoke suites with solc. Test conventions (unit vs fork vs smoke, concrete vs fuzz, interface-only testing) are documented in `tests/README.md` — read it before writing tests.
 
 ### Ops task tests (`tasks/test/`)
 
@@ -291,7 +302,7 @@ rather than on-chain behaviour:
   need a real toolchain the job breaks loudly instead of absorbing a build.
 - `pnpm test:layouts` — pins the layouts of `OUSDVault`, `OUSD`, `WOETH` and
   `CompoundingStakingSSVStrategy`. Appended to the `unit-tests` job, which has
-  just rebuilt `contracts/`. **A diff in `layout-pinned.test.js` means storage
+  just compiled `contracts/`. **A diff in `layout-pinned.test.js` means storage
   moved; say why in the PR.** It pins the working tree, so it is a tripwire, not
   a compatibility check — the deploy-time gate remains the authority on what is
   safe against what is deployed. Regenerate a block with the one-liner in that

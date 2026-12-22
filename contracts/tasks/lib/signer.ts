@@ -4,10 +4,11 @@ import {
   DirectKmsTransactionSigner,
   derToSignature,
 } from "@lastdotnet/purrikey";
-import { getProvider } from "./network";
+import { getChainId, getProvider } from "./network";
 // CJS util.
 import {
   AWS_KMS_REGION,
+  createKmsSigner,
   hasAwsKmsCredentials,
   resolveKmsRelayerId,
 } from "../../utils/signersStandalone";
@@ -78,12 +79,8 @@ export async function getSigner(
 
   // 1. AWS KMS (production) — reuse the existing purrikey ethers signer.
   if (hasAwsKmsCredentials()) {
-    const resolveRelayerId = resolveKmsRelayerId as (
-      signerContext?: SignerContext
-    ) => string;
-    const relayerId = resolveRelayerId(context);
     return maybeWrap(
-      new DirectKmsTransactionSigner(relayerId, provider, AWS_KMS_REGION)
+      createKmsSigner({ ...context, chainId: getChainId() }, provider)
     );
   }
 
@@ -125,7 +122,7 @@ export interface DigestSigner {
  */
 export async function getDigestSigner(): Promise<DigestSigner> {
   if (hasAwsKmsCredentials()) {
-    const keyId = (resolveKmsRelayerId as () => string)();
+    const keyId = resolveKmsRelayerId({ chainId: getChainId() });
     const address = await new DirectKmsTransactionSigner(
       keyId,
       getProvider(),

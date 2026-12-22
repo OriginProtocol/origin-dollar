@@ -20,7 +20,7 @@ contract Smoke_Concrete_AerodromeAMOStrategy_Rebalance_Test is Smoke_AerodromeAM
         _widenAllowedWethShareInterval();
     }
 
-    function test_rebalance_noSwap() public {
+    function test_rebalance_noSwap() public whenGaugeAlive {
         _depositToStrategy(1 ether);
 
         uint256 balanceBefore = aerodromeAMOStrategy.checkBalance(address(weth));
@@ -34,7 +34,7 @@ contract Smoke_Concrete_AerodromeAMOStrategy_Rebalance_Test is Smoke_AerodromeAM
         );
     }
 
-    function test_rebalance_withQuotedAmount() public {
+    function test_rebalance_withQuotedAmount() public whenGaugeAlive {
         _depositToStrategy(5 ether);
 
         _quoteAndRebalance(type(uint256).max, type(uint256).max);
@@ -46,7 +46,7 @@ contract Smoke_Concrete_AerodromeAMOStrategy_Rebalance_Test is Smoke_AerodromeAM
         assertLe(share, end, "WETH share should be within allowed range (end)");
     }
 
-    function test_rebalance_lpRestakedInGauge() public {
+    function test_rebalance_lpRestakedInGauge() public whenGaugeAlive {
         _depositToStrategy(1 ether);
         vm.prank(strategist);
         aerodromeAMOStrategy.rebalance(0, true, 0);
@@ -56,7 +56,7 @@ contract Smoke_Concrete_AerodromeAMOStrategy_Rebalance_Test is Smoke_AerodromeAM
         assertEq(pm.ownerOf(_tokenId), BaseAddresses.aerodromeOETHbWETHClGauge, "LP should be staked in gauge");
     }
 
-    function test_rebalance_noResidualTokens() public {
+    function test_rebalance_noResidualTokens() public whenGaugeAlive {
         _depositToStrategy(5 ether);
         _quoteAndRebalance(type(uint256).max, type(uint256).max);
 
@@ -64,7 +64,7 @@ contract Smoke_Concrete_AerodromeAMOStrategy_Rebalance_Test is Smoke_AerodromeAM
         assertEq(IERC20(address(oethBase)).balanceOf(address(aerodromeAMOStrategy)), 0, "Residual OETHb on strategy");
     }
 
-    function test_rebalance_checkBalanceIncreases() public {
+    function test_rebalance_checkBalanceIncreases() public whenGaugeAlive {
         uint256 balanceBefore = aerodromeAMOStrategy.checkBalance(address(weth));
         _depositToStrategy(5 ether);
         _quoteAndRebalance(type(uint256).max, type(uint256).max);
@@ -72,7 +72,7 @@ contract Smoke_Concrete_AerodromeAMOStrategy_Rebalance_Test is Smoke_AerodromeAM
         assertGt(balanceAfter, balanceBefore, "checkBalance should increase after deposit+rebalance");
     }
 
-    function test_rebalance_multipleDepositsAndRebalances() public {
+    function test_rebalance_multipleDepositsAndRebalances() public whenGaugeAlive {
         // First cycle: deposit triggers auto-rebalance (pool is in range from setUp)
         _depositToStrategy(2 ether);
         uint256 balanceAfterFirst = aerodromeAMOStrategy.checkBalance(address(weth));
@@ -86,7 +86,7 @@ contract Smoke_Concrete_AerodromeAMOStrategy_Rebalance_Test is Smoke_AerodromeAM
         assertGt(balanceAfterSecond, balanceAfterFirst, "checkBalance should increase after second deposit");
     }
 
-    function test_rebalance_succeeds() public {
+    function test_rebalance_succeeds() public whenGaugeAlive {
         _depositToStrategy(1 ether);
 
         // Rebalance should succeed without reverting when pool is in range

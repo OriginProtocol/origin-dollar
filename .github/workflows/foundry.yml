@@ -1,212 +1,359 @@
 name: Foundry
 
+# Checks of every pull request and of every push to master. Contracts and tests compile with Solar; the contract
+# size gate compiles with solc, the compiler that builds what gets deployed. nightly.yml runs the slow checks and
+# picks the block that the fork and smoke tests run on until the next night.
 on:
   pull_request:
     types: [opened, reopened, synchronize]
   push:
     branches:
       - master
-  schedule:
-    - cron: "0 6 * * *"
   workflow_dispatch:
+    inputs:
+      fork-block:
+        description: "Block of the fork and smoke tests: pinned (the cached one) or fresh (a new finalized block, slow)"
+        type: choice
+        options: [pinned, fresh]
+        default: pinned
 
-# One group per event: a push to master no longer cancels the nightly run, and vice versa.
+permissions:
+  contents: read
+  actions: read # the fork and smoke jobs list the RPC caches to find the pinned block
+
+# A new push to a pull request cancels the run of the previous one. Other runs (pushes to master, manual) each
+# get their own group, so none of them is cancelled or left pending.
 concurrency:
-  cancel-in-progress: true
-  group: foundry-${{ github.event_name }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+defaults:
+  run:
+    # Explicit bash: GitHub then runs it with -o pipefail, so `forge ... | tee` keeps forge's exit code.
+    shell: bash
+    working-directory: contracts
+
+# What the jobs share:
+#   - Checkout: the tarball of the commit instead of actions/checkout (about 1s instead of 2 to 3s: no action to
+#     download, no git history, no post step). Nothing here needs .git. Falls back to a plain git fetch.
+#   - Setup environment (forge jobs): forge, the compilers and the Solidity dependencies from one cache, plus
+#     SOLAR and SOLC (read from contracts/Makefile) for the `--use` flags.
+#   - Build caches (out/ + cache/ of forge), restored in the background while the job checks out and sets up.
+#     forge decides what to recompile from content hashes, so the newest cache of any older commit is safe:
+#     changed files and everything that imports them are recompiled, and so is a contract that tests only reach
+#     through vm.deployCode. Each cache is produced by the very command that uses it, and saved under a new key
+#     only when that command compiled something.
 jobs:
-  # ── Formatting & Lint ───────────────────────────────────────
-  fmt:
+  # ╔══════════════════════════════════════════════════════════════════════════════╗
+  # ║                            FORMATTING & LINT (JS)                            ║
+  # ╚══════════════════════════════════════════════════════════════════════════════╝
+  # The two Node jobs restore contracts/node_modules itself (and anvil) from one cache: no pnpm install, no
+  # setup-node. Each check is its own step of a `parallel:` group: own log, own status, and a failing check
+  # does not stop the others. The checks are the scripts of package.json, run with `node --run` (no npm start-up).
+  lint:
     name: Formatting & Lint
-    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - &checkout
+        name: Checkout
+        working-directory: ${{ github.workspace }}
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+          curl -fsSL --max-time 30 -H "$auth" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/archive/$GITHUB_SHA.tar.gz" \
+            | tar -xz --strip-components=1 && exit 0
+          echo "::warning::Tarball checkout failed, falling back to git fetch"
+          git -c init.defaultBranch=main init -q .
+          git -c "http.extraheader=$auth" fetch -q --depth 1 --no-tags "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$GITHUB_SHA"
+          git checkout -q -f FETCH_HEAD
+      - &node-lookup
+        name: Node 22 from the tool cache
+        id: node-lookup
+        run: |
+          # Node 22 from the runner's tool cache (the default node of ubuntu-latest is newer than `engines` allows).
+          bin=$(ls -d "$RUNNER_TOOL_CACHE"/node/22.*/x64/bin 2>/dev/null | sort -V | tail -1) || true
+          if [ -n "$bin" ] && [ -x "$bin/node" ]; then
+            echo "$bin" >> "$GITHUB_PATH"
+            echo "found=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "found=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::The runner's tool cache has no Node 22: installing it with actions/setup-node. Decide how this workflow should get Node 22."
+          fi
+      - &node-fallback
+        name: Node 22 with setup-node (not in the tool cache)
+        if: steps.node-lookup.outputs.found != 'true'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          submodules: recursive
-      - uses: ./.github/actions/foundry-setup
-      - name: Check Solidity formatting (forge)
-        working-directory: contracts
-        run: forge fmt --check scripts/ tests/
-      - name: Check JS formatting (prettier)
-        working-directory: contracts
-        run: npx prettier -c "*.js" "scripts/**/*.js" "tasks/**/*.js" "utils/**/*.js"
-      - name: Check Solidity formatting (prettier)
-        working-directory: contracts
-        run: npx prettier -c --plugin=prettier-plugin-solidity "contracts/**/*.sol"
-      - name: Lint
-        working-directory: contracts
-        run: pnpm run lint
-      - name: Typecheck
-        working-directory: contracts
-        run: pnpm run typecheck
-      - name: Check unused imports
-        working-directory: contracts
-        run: make lint-imports
-
-  # ── Build ───────────────────────────────────────────────────
-  build:
-    name: Build
-    if: github.event_name != 'schedule'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
+          node-version: "22"
+          package-manager-cache: false
+      - &node
+        name: Node 22 and cache key
+        id: node
+        run: |
+          # Whichever Node 22 is first on PATH (tool cache or setup-node) must really be Node 22.
+          case "$(node -p process.versions.node)" in
+            22.*) ;;
+            *) echo "::error::Expected Node 22 on PATH, got $(node -v)"; exit 1 ;;
+          esac
+          foundry=$(sed -nE 's/^FOUNDRY[[:space:]]*:=[[:space:]]*([^[:space:]#]+).*/\1/p' Makefile)
+          [ -n "$foundry" ] || { echo "::error::FOUNDRY must be set in contracts/Makefile"; exit 1; }
+          echo "foundry=$foundry" >> "$GITHUB_OUTPUT"
+          # node_modules holds native addons, hence OS, arch and Node ABI in the key. The hash of the files that
+          # decide what pnpm installs comes last, at a fixed length: actions/cache also matches a key as a prefix,
+          # so no key may be the prefix of another.
+          files=$(git hash-object package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc | sha256sum | cut -c1-16)
+          echo "key=node-v1-$RUNNER_OS-$RUNNER_ARCH-abi$(node -p process.versions.modules)-anvil-$foundry-$files" >> "$GITHUB_OUTPUT"
+      - &node-restore
+        name: Restore node_modules and anvil
+        id: node-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          submodules: recursive
-      - uses: ./.github/actions/foundry-setup
-      - name: Check contract sizes
-        working-directory: contracts
-        run: forge build --sizes --skip "test/**" --skip "tests/**" --skip "script/**" --skip "scripts/**"
-
-  # ── Unit Tests ──────────────────────────────────────────────
-  unit-tests:
-    name: Unit Tests
-    if: github.event_name != 'schedule'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
+          path: |
+            contracts/node_modules
+            ~/.anvil
+          key: ${{ steps.node.outputs.key }}
+      - &node-install
+        name: Install node_modules and anvil (cache miss)
+        if: steps.node-cache.outputs.cache-hit != 'true'
+        env:
+          COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
+          FOUNDRY: ${{ steps.node.outputs.foundry }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # pnpm at the version of `packageManager`, through the corepack that ships with Node.
+          corepack pnpm install --frozen-lockfile
+          # anvil of the Foundry release in the Makefile, checked against its build provenance. It stays off
+          # PATH: only the Anvil node tests put it there.
+          archive="$RUNNER_TEMP/foundry.tar.gz"
+          curl -fsSL --retry 3 --retry-all-errors --retry-delay 20 -o "$archive" \
+            "https://github.com/foundry-rs/foundry/releases/download/$FOUNDRY/foundry_${FOUNDRY}_linux_amd64.tar.gz"
+          gh attestation verify "$archive" --repo foundry-rs/foundry
+          mkdir -p ~/.anvil
+          tar -xzf "$archive" -C ~/.anvil anvil
+      - &node-save
+        name: Save node_modules and anvil
+        if: steps.node-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          submodules: recursive
-      - uses: ./.github/actions/foundry-setup
-      - name: Run unit tests
-        working-directory: contracts
-        run: make test-unit
+          path: |
+            contracts/node_modules
+            ~/.anvil
+          key: ${{ steps.node.outputs.key }}
+      - parallel:
+          - name: Prettier (JS)
+            run: node --run prettier:check
+          - name: Prettier (Solidity)
+            run: node_modules/.bin/prettier -c --plugin=prettier-plugin-solidity "contracts/**/*.sol"
+          - name: ESLint (JS)
+            run: node --run lint:js
+          - name: ESLint (TS)
+            run: node --run lint:ts
+          - name: Solhint
+            run: node --run lint:sol
 
-      # `make test-unit` has just rebuilt contracts/, so out/ carries a current
-      # storageLayout for every pinned contract.
-      - name: Pinned storage layouts
-        working-directory: contracts
-        run: pnpm run test:layouts
-
-  # ── Script Tests (JS) ───────────────────────────────────────
+  # ╔══════════════════════════════════════════════════════════════════════════════╗
+  # ║                              SCRIPT TESTS (JS)                               ║
+  # ╚══════════════════════════════════════════════════════════════════════════════╝
   script-tests:
     name: Script Tests (JS)
-    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-        with:
-          version: 10
-          run_install: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "22.23.4"
-          cache: "pnpm"
-          cache-dependency-path: contracts/pnpm-lock.yaml
-      - name: Configure Git to use HTTPS for GitHub
-        run: git config --global url."https://github.com/".insteadOf "git@github.com:"
-      - name: Install deps
-        working-directory: contracts
-        run: pnpm install --frozen-lockfile
-      # No foundry-setup on purpose: these tests fake `forge` on PATH and must
-      # never need a toolchain or a build. If that changes, this job breaks
-      # loudly rather than quietly absorbing a multi-minute build.
-      - name: Run script tests
-        working-directory: contracts
-        run: pnpm run test:scripts
-      - name: Run standalone ops tests
-        working-directory: contracts
-        run: pnpm run test:tasks
-      - name: Typecheck standalone CLIs
-        working-directory: contracts
-        run: pnpm run typecheck
-      - name: Run Brownie bridge tests
-        working-directory: contracts
-        run: pnpm run test:brownie
-      # Install only the pinned Anvil binary after script tests have verified
-      # that they do not depend on Foundry being present.
-      - uses: foundry-rs/foundry-toolchain@v1
-        with:
-          version: v1.7.1
-      - name: Run Anvil node tests
-        working-directory: contracts
-        run: pnpm run test:anvil
+      - *checkout
+      - *node-lookup
+      - *node-fallback
+      - *node
+      - *node-restore
+      - *node-install
+      - *node-save
+      - parallel:
+          - name: Typecheck
+            run: node --run typecheck
+          # These tests fake `forge` with a shim on PATH and must never need a real toolchain or a build:
+          # this job has no forge at all, and says so loudly if that ever changes.
+          - name: Script tests
+            run: |
+              if command -v forge; then echo "::error::forge must not be on PATH: these tests fake it"; exit 1; fi
+              node --run test:scripts
+          - name: Ops task tests
+            run: node --run test:tasks
+          - name: Brownie bridge tests
+            run: node --run test:brownie
+          - name: Anvil node tests
+            run: PATH="$HOME/.anvil:$PATH" node --run test:anvil
 
-  # ── Fork Tests ──────────────────────────────────────────────
-  fork-tests-mainnet:
-    name: Fork Tests (Mainnet)
+  # ╔══════════════════════════════════════════════════════════════════════════════╗
+  # ║                                   BUILD                                      ║
+  # ╚══════════════════════════════════════════════════════════════════════════════╝
+  build:
+    name: Build
     runs-on: ubuntu-latest
+    steps:
+      - name: Restore Solar build
+        background: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            contracts/out
+            contracts/cache
+          key: build-solar-v1-${{ runner.os }}-
+          restore-keys: build-solar-v1-${{ runner.os }}-
+      - name: Restore solc build
+        background: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            contracts/out-solc
+            contracts/cache-solc
+          key: build-solc-v1-${{ runner.os }}-
+          restore-keys: build-solc-v1-${{ runner.os }}-
+      - *checkout
+      - &setup
+        name: Setup environment
+        uses: ./.github/actions/setup
+      - &wait
+        name: Wait for the build caches
+        wait-all:
+
+      - name: Drop a build made by other tool versions
+        run: bash ../.github/scripts/build-toolchain.sh out cache out-solc cache-solc
+
+      # Four checks side by side, each with its own log and status.
+      - parallel:
+          - name: Check Solidity formatting (forge)
+            run: forge fmt --check scripts/ tests/
+          - name: Lint (forge)
+            run: make lint-forge
+          # solc compiles the contracts only, in its own output directory, and checks the size of the bytecode
+          # that gets deployed. Solar's bytecode is about half the size of solc's: it would never catch an
+          # oversized contract.
+          - name: Check the contract sizes (solc)
+            id: sizes
+            run: |
+              forge build --use "$SOLC" --sizes --out out-solc --cache-path cache-solc \
+                --skip "test/**" --skip "tests/**" --skip "script/**" --skip "scripts/**" 2>&1 | tee "$RUNNER_TEMP/sizes.log"
+              if grep -q '^Compiling' "$RUNNER_TEMP/sizes.log"; then echo "compiled=true" >> "$GITHUB_OUTPUT"; fi
+          # Solar compiles everything: contracts, tests and scripts, including files that no test job compiles.
+          - name: Compile everything (Solar)
+            id: solar
+            run: |
+              forge build --use "$SOLAR" 2>&1 | tee "$RUNNER_TEMP/build.log"
+              if grep -q '^Compiling' "$RUNNER_TEMP/build.log"; then echo "compiled=true" >> "$GITHUB_OUTPUT"; fi
+
+      # forge keeps the artifact of a deleted or renamed source file in out/: without this, the saved caches
+      # would carry such files forward forever.
+      - name: Prune stale artifacts
+        if: steps.solar.outputs.compiled == 'true' || steps.sizes.outputs.compiled == 'true'
+        run: |
+          python3 -I ../.github/scripts/prune-forge-out.py out cache/solidity-files-cache.json
+          python3 -I ../.github/scripts/prune-forge-out.py out-solc cache-solc/solidity-files-cache.json
+      - name: Save Solar build
+        if: steps.solar.outputs.compiled == 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            contracts/out
+            contracts/cache
+          key: build-solar-v1-${{ runner.os }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Save solc build
+        if: steps.sizes.outputs.compiled == 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            contracts/out-solc
+            contracts/cache-solc
+          key: build-solc-v1-${{ runner.os }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+  # ╔══════════════════════════════════════════════════════════════════════════════╗
+  # ║                                 UNIT TESTS                                   ║
+  # ╚══════════════════════════════════════════════════════════════════════════════╝
+  unit-tests:
+    name: Unit Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Restore unit test build
+        background: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            contracts/out
+            contracts/cache
+          key: build-unit-v1-${{ runner.os }}-
+          restore-keys: build-unit-v1-${{ runner.os }}-
+      - *checkout
+      - *setup
+      - *wait
+      - name: Drop a build made by other tool versions
+        run: bash ../.github/scripts/build-toolchain.sh out cache
+
+      # No `forge build` first: forge test compiles contracts/ along with the tests it selects.
+      - name: Run unit tests
+        id: test
+        run: |
+          forge test --use "$SOLAR" --summary -vvv --mp 'tests/unit/**' 2>&1 | tee "$RUNNER_TEMP/test.log"
+          if grep -q '^Compiling' "$RUNNER_TEMP/test.log"; then echo "compiled=true" >> "$GITHUB_OUTPUT"; fi
+      # forge keeps the artifact of a deleted or renamed source file in out/. The storage layout test below
+      # reads out/ from disk, and a saved cache would carry such a file forward forever.
+      - name: Prune stale artifacts
+        run: python3 -I ../.github/scripts/prune-forge-out.py out cache/solidity-files-cache.json
+      # The unit tests have just built contracts/ into out/, with a storageLayout for every pinned contract.
+      # The test only needs Node itself, which the runner image ships.
+      - name: Pinned storage layouts
+        run: node --run test:layouts
+      - name: Save unit test build
+        if: steps.test.outputs.compiled == 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            contracts/out
+            contracts/cache
+          key: build-unit-v1-${{ runner.os }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+  # ╔══════════════════════════════════════════════════════════════════════════════╗
+  # ║                            FORK AND SMOKE TESTS                              ║
+  # ╚══════════════════════════════════════════════════════════════════════════════╝
+  # Both run on a pinned block whose state forge reads from a cache file instead of the RPC: the newest block
+  # that has an RPC cache, on master or on the run's own ref. nightly.yml moves that pin to a fresh block every
+  # night. Without any cache the job picks a fresh block, runs cold and saves its cache. To see a pull request
+  # on a new block before the next night, run this workflow by hand with fork-block = fresh.
+  fork-tests:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Fork Tests (Mainnet), kind: fork, chain: mainnet }
+          - { name: Fork Tests (Base), kind: fork, chain: base }
+          - { name: Fork Tests (HyperEVM), kind: fork, chain: hyperevm }
+          - { name: Smoke Tests (Mainnet), kind: smoke, chain: mainnet }
+          - { name: Smoke Tests (Base), kind: smoke, chain: base }
+          - { name: Smoke Tests (HyperEVM), kind: smoke, chain: hyperevm }
     env:
       MAINNET_PROVIDER_URL: ${{ secrets.PROVIDER_URL }}
+      BASE_PROVIDER_URL: ${{ secrets.BASE_PROVIDER_URL }}
+      HYPEREVM_PROVIDER_URL: ${{ secrets.HYPEREVM_PROVIDER_URL }}
       BEACON_PROVIDER_URL: ${{ secrets.BEACON_PROVIDER_URL }}
+      MODE: ${{ inputs.fork-block || 'pinned' }}
     steps:
-      - uses: actions/checkout@v4
+      - *checkout
+      - *setup
+      - name: Pin the block and restore its RPC cache
+        uses: ./.github/actions/rpc-cache-restore
         with:
-          submodules: recursive
-      - uses: ./.github/actions/foundry-setup
-      - name: Run Mainnet fork tests
-        working-directory: contracts
-        run: make test-ci-fork-mainnet
-
-  fork-tests-base:
-    name: Fork Tests (Base)
-    runs-on: ubuntu-latest
-    env:
-      BASE_PROVIDER_URL: ${{ secrets.BASE_PROVIDER_URL }}
-    steps:
-      - uses: actions/checkout@v4
+          chain: ${{ matrix.chain }}
+          mode: ${{ env.MODE }}
+      - name: Run tests
+        id: tests
+        env:
+          KIND: ${{ matrix.kind }}
+          CHAIN: ${{ matrix.chain }}
+        run: bash ../.github/scripts/fork-test.sh
+      # Whatever the test result: a red suite needs its cache too. Not when the run was cancelled.
+      - name: Save the RPC cache
+        if: ${{ !cancelled() && steps.tests.conclusion != 'skipped' }}
+        uses: ./.github/actions/rpc-cache-save
         with:
-          submodules: recursive
-      - uses: ./.github/actions/foundry-setup
-      - name: Run Base fork tests
-        working-directory: contracts
-        run: make test-ci-fork-base
-
-  fork-tests-hyperevm:
-    name: Fork Tests (HyperEVM)
-    runs-on: ubuntu-latest
-    env:
-      HYPEREVM_PROVIDER_URL: ${{ secrets.HYPEREVM_PROVIDER_URL }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          submodules: recursive
-      - uses: ./.github/actions/foundry-setup
-      - name: Run HyperEVM fork tests
-        working-directory: contracts
-        run: make test-ci-fork-hyperevm
-
-  # ── Smoke Tests ─────────────────────────────────────────────
-  smoke-tests-mainnet:
-    name: Smoke Tests (Mainnet)
-    runs-on: ubuntu-latest
-    env:
-      MAINNET_PROVIDER_URL: ${{ secrets.PROVIDER_URL }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          submodules: recursive
-      - uses: ./.github/actions/foundry-setup
-      - name: Run Mainnet smoke tests
-        working-directory: contracts
-        run: make test-ci-smoke-mainnet
-
-  smoke-tests-base:
-    name: Smoke Tests (Base)
-    runs-on: ubuntu-latest
-    env:
-      BASE_PROVIDER_URL: ${{ secrets.BASE_PROVIDER_URL }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          submodules: recursive
-      - uses: ./.github/actions/foundry-setup
-      - name: Run Base smoke tests
-        working-directory: contracts
-        run: make test-ci-smoke-base
-
-  smoke-tests-hyperevm:
-    name: Smoke Tests (HyperEVM)
-    runs-on: ubuntu-latest
-    env:
-      HYPEREVM_PROVIDER_URL: ${{ secrets.HYPEREVM_PROVIDER_URL }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          submodules: recursive
-      - uses: ./.github/actions/foundry-setup
-      - name: Run HyperEVM smoke tests
-        working-directory: contracts
-        run: make test-ci-smoke-hyperevm
+          chain: ${{ matrix.chain }}
+          mode: ${{ env.MODE }}

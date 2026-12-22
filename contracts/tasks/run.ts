@@ -10,7 +10,8 @@ import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { CHAIN_NAMES, initNetwork, setSigner } from "./lib/network";
 import { getSigner } from "./lib/signer";
-import { registry, type Logger, type ParamSpec } from "./lib/action";
+import { registry, type Logger } from "./lib/action";
+import { coerceActionParams, parseCli } from "./lib/command";
 
 function makeLog(name: string): Logger {
   const prefix = `[${name}]`;
@@ -19,80 +20,6 @@ function makeLog(name: string): Logger {
     warn: (msg, ...rest) => console.warn(prefix, msg, ...rest),
     error: (msg, ...rest) => console.error(prefix, msg, ...rest),
   };
-}
-
-function kebabToCamel(s: string): string {
-  return s.replace(/-([a-z])/g, (_, c) => c.toUpperCase());
-}
-
-function camelToKebab(s: string): string {
-  return s.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
-}
-
-function parseCli(argv: string[]): {
-  name?: string;
-  network?: string;
-  flags: Record<string, string | boolean>;
-} {
-  const [name, ...rest] = argv;
-  const flags: Record<string, string | boolean> = {};
-  for (let i = 0; i < rest.length; i++) {
-    const token = rest[i];
-    if (!token.startsWith("--")) continue;
-    const key = kebabToCamel(token.slice(2));
-    const next = rest[i + 1];
-    if (next === undefined || next.startsWith("--")) {
-      flags[key] = true;
-    } else {
-      flags[key] = next;
-      i++;
-    }
-  }
-  const network = typeof flags.network === "string" ? flags.network : undefined;
-  delete flags.network;
-  return { name, network, flags };
-}
-
-function coerceParams(
-  specs: ParamSpec[],
-  flags: Record<string, string | boolean>
-): Record<string, unknown> {
-  const out: Record<string, unknown> = { ...flags };
-  for (const spec of specs) {
-    const raw = flags[spec.name];
-    if (raw === undefined) {
-      if (spec.hasDefault) out[spec.name] = spec.defaultValue;
-      else if (spec.isFlag) out[spec.name] = false;
-      else if (!spec.isOptional) {
-        throw new Error(`--${camelToKebab(spec.name)} is required`);
-      }
-      continue;
-    }
-
-    const cliFlag = `--${camelToKebab(spec.name)}`;
-    if (raw === true && !spec.isFlag) {
-      throw new Error(`${cliFlag} requires a value`);
-    }
-
-    if (spec.type === "int" || spec.type === "float") {
-      if (String(raw).trim() === "") {
-        throw new Error(`${cliFlag} must be a valid ${spec.type}`);
-      }
-      const value = Number(raw);
-      const isValid =
-        Number.isFinite(value) &&
-        (spec.type !== "int" || Number.isInteger(value));
-      if (!isValid) {
-        throw new Error(`${cliFlag} must be a valid ${spec.type}`);
-      }
-      out[spec.name] = value;
-    } else if (spec.type === "boolean") {
-      out[spec.name] = raw === true || raw === "true";
-    } else {
-      out[spec.name] = String(raw);
-    }
-  }
-  return out;
 }
 
 // Load every action file (side-effect: each self-registers into the registry).
@@ -142,7 +69,7 @@ async function main(): Promise<void> {
 
   let args: Record<string, unknown>;
   try {
-    args = coerceParams(entry.params, flags);
+    args = coerceActionParams(entry.params, flags);
   } catch (err) {
     fail((err as Error).message);
   }
@@ -163,4 +90,4 @@ async function main(): Promise<void> {
   }
 }
 
-void main();
+main().catch((err: Error) => fail(err.message));

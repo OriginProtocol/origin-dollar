@@ -130,7 +130,7 @@ abstract contract Unit_UniswapV4LiquidityModule_Shared_Test is Base {
     }
 
     function _spentToday(address token) internal view returns (uint256) {
-        return module.spentOn(block.timestamp / 1 days, token);
+        return module.spentOn(vm.getBlockTimestamp() / 1 days, token);
     }
 
     function _rebalance(IUniswapV4LiquidityModule.RebalanceParams memory p) internal returns (uint256) {

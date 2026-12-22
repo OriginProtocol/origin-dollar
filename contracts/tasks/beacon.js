@@ -14,6 +14,7 @@ const {
   getValidators: getValidatorsBeacon,
   getSlot,
   calcBlockTimestamp,
+  parseValidatorAmount,
 } = require("../utils/beacon");
 const { bytes32, validatorKeys } = require("../utils/regex");
 const { resolveContract } = require("../utils/resolvers");
@@ -39,6 +40,9 @@ const {
 const {
   address: hoodiCompoundingStakingSSVStrategyProxy,
 } = require("../deployments/hoodi/CompoundingStakingSSVStrategyProxy.json");
+const {
+  address: hoodiCompoundingStakingStrategyProxy,
+} = require("../deployments/hoodi/CompoundingStakingStrategyProxy.json");
 
 const log = require("../utils/logger")("task:beacon");
 const MAX_DATE_MS = 8640000000000000n;
@@ -76,6 +80,10 @@ const getKnownWithdrawalStrategies = (networkName) => {
       {
         label: "CompoundingStakingSSVStrategyProxy",
         address: hoodiCompoundingStakingSSVStrategyProxy,
+      },
+      {
+        label: "CompoundingStakingStrategyProxy",
+        address: hoodiCompoundingStakingStrategyProxy,
       },
     ];
   }
@@ -155,18 +163,41 @@ async function getLiveProvider(provider) {
   return new ethers.providers.JsonRpcProvider(process.env.PROVIDER_URL);
 }
 
-async function requestValidatorWithdraw({ pubkey, amount, signer }) {
-  const amountGwei = parseUnits(amount.toString(), 9);
+// Cap the relayer's payment per EIP-7002 request, independently of gas costs.
+const MAX_WITHDRAWAL_FEE_WEI = 1000;
+
+async function getWithdrawalRequestFee(signer) {
+  const to = addresses[getNetworkName()].beaconChainWithdrawRequest;
+  if (!to) throw Error("Missing withdrawal request contract for this network");
+  const result = await signer.call({ to, data: "0x" });
+  if (!ethers.utils.isHexString(result, 32)) {
+    throw Error("Invalid EIP-7002 withdrawal fee response");
+  }
+  const fee = ethers.BigNumber.from(result);
+  if (fee.isZero() || fee.gt(MAX_WITHDRAWAL_FEE_WEI)) {
+    throw Error(
+      `EIP-7002 withdrawal fee ${fee} outside 1–${MAX_WITHDRAWAL_FEE_WEI} wei`
+    );
+  }
+  return fee;
+}
+
+async function requestValidatorWithdraw({ pubkey, amount, signer, dryrun }) {
+  if (!ethers.utils.isHexString(pubkey, 48))
+    throw Error("Invalid validator public key");
+  const amountGwei = parseValidatorAmount(amount);
 
   const data = solidityPack(["bytes", "uint64"], [pubkey, amountGwei]);
   log(`Encoded partial withdrawal data: ${data}`);
 
-  const tx = await signer.sendTransaction({
-    to: addresses.mainnet.beaconChainWithdrawRequest,
+  const request = {
+    to: addresses[getNetworkName()].beaconChainWithdrawRequest,
     data,
-    value: 1, // 1 wei for the fee
-  });
-
+    value: await getWithdrawalRequestFee(signer),
+  };
+  await signer.call(request);
+  if (dryrun) return;
+  const tx = await signer.sendTransaction(request);
   await logTxDetails(tx, "requestWithdraw");
 }
 
@@ -1154,6 +1185,7 @@ async function getValidators({ pubkeys, slot, epoch }) {
 }
 
 module.exports = {
+  getWithdrawalRequestFee,
   requestValidatorWithdraw,
   beaconRoot,
   getValidator,

@@ -1344,12 +1344,13 @@ subtask(
     undefined,
     types.string
   )
-  .addOptionalParam(
+  .addParam(
     "amount",
     "Amount of ETH to withdraw from the validator. A zero amount is a full exit.",
-    0,
-    types.float
+    undefined,
+    types.string
   )
+  .addFlag("dryrun", "Simulate the withdrawal request without broadcasting")
   .addOptionalParam(
     "direct",
     "Withdraw via the staking contract or directly to the request withdrawal contract",
@@ -1412,11 +1413,11 @@ subtask(
     "amount",
     "Amount of ETH to deposit to the validator.",
     undefined,
-    types.float
+    types.string
   )
   .addOptionalParam(
     "withdrawalCredentials",
-    "Withdrawal credentials of the validator",
+    "On a first deposit, must match the strategy's 0x02 withdrawal credentials if provided. Ignored on top-ups.",
     undefined,
     types.string
   )
@@ -1428,16 +1429,11 @@ subtask(
   )
   .addOptionalParam(
     "forkVersion",
-    "Fork version of the beacon chain. Required for validating the BLS signature",
-    "00000000",
+    "Genesis fork version. Must match the selected network if provided.",
+    undefined,
     types.string
   )
-  .addOptionalParam(
-    "dryrun",
-    "Do not call stakeEth on the strategy contract. Just log the params and verify the deposit signature",
-    false,
-    types.boolean
-  )
+  .addFlag("dryrun", "Simulate the deposit without broadcasting")
   .setAction(stakeValidator);
 task("stakeValidator").setAction(async (_, __, runSuper) => {
   return runSuper();

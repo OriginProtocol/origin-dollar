@@ -1,0 +1,97 @@
+name: Nightly
+
+# Slow checks, once a day on master.
+#   - Fork and smoke tests on a fresh block: for each chain, a new finalized block is fetched from the RPC (cold)
+#     and its RPC cache is saved. From then on, every pull request and every push runs its fork and smoke tests
+#     on that block, from the cache (see foundry.yml). This is also the run that sees the chain as it is today.
+#   - The same suites and the unit tests again with solc, the compiler that builds what gets deployed.
+#     Pull requests compile them with Solar only.
+on:
+  schedule:
+    - cron: "0 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read # list the RPC caches
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+    working-directory: contracts
+
+jobs:
+  # ╔══════════════════════════════════════════════════════════════════════════════╗
+  # ║                            FORK AND SMOKE TESTS                              ║
+  # ╚══════════════════════════════════════════════════════════════════════════════╝
+  # One job per chain, fork and smoke suites together: forge keeps one RPC cache file per chain and block, so
+  # the saved cache holds what both need.
+  fork-tests:
+    name: Fork and Smoke Tests (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Mainnet, chain: mainnet }
+          - { name: Base, chain: base }
+          - { name: HyperEVM, chain: hyperevm }
+    env:
+      MAINNET_PROVIDER_URL: ${{ secrets.PROVIDER_URL }}
+      BASE_PROVIDER_URL: ${{ secrets.BASE_PROVIDER_URL }}
+      HYPEREVM_PROVIDER_URL: ${{ secrets.HYPEREVM_PROVIDER_URL }}
+      BEACON_PROVIDER_URL: ${{ secrets.BEACON_PROVIDER_URL }}
+      CHAIN: ${{ matrix.chain }}
+      KIND: all
+    steps:
+      - &checkout
+        name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - &setup
+        name: Setup environment
+        uses: ./.github/actions/setup
+      - name: Pick a fresh block
+        uses: ./.github/actions/rpc-cache-restore
+        with:
+          chain: ${{ matrix.chain }}
+          mode: refresh
+
+      - name: Run tests on the fresh block (Solar)
+        id: tests
+        env:
+          MODE: refresh
+        run: bash ../.github/scripts/fork-test.sh
+      - name: Save the RPC cache
+        if: ${{ !cancelled() && steps.tests.conclusion != 'skipped' }}
+        uses: ./.github/actions/rpc-cache-save
+        with:
+          chain: ${{ matrix.chain }}
+          mode: refresh
+
+      # Same block, now read from the cache. out/ must not mix the artifacts of two compilers: start clean.
+      - name: Run tests again (solc)
+        if: ${{ !cancelled() && steps.tests.conclusion != 'skipped' }}
+        env:
+          MODE: pinned
+        run: |
+          forge clean
+          COMPILER="$SOLC" bash ../.github/scripts/fork-test.sh
+
+  # ╔══════════════════════════════════════════════════════════════════════════════╗
+  # ║                              UNIT TESTS (SOLC)                               ║
+  # ╚══════════════════════════════════════════════════════════════════════════════╝
+  unit-tests:
+    name: Unit Tests (solc)
+    runs-on: ubuntu-latest
+    steps:
+      - *checkout
+      - *setup
+      - name: Run unit tests
+        run: forge test --use "$SOLC" --summary -vvv --mp 'tests/unit/**'
