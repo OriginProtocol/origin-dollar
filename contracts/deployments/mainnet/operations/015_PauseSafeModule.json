@@ -1,0 +1,91 @@
+{
+  "version": "1.0",
+  "chainId": "1",
+  "createdAt": 1797499894,
+  "meta": {
+    "name": "Enable PauseSafeModule",
+    "description": "Enable PauseSafeModule on the 2/8, grant OPERATOR_ROLE to Hypernative, and allow-list the WETH and USDC ARMs",
+    "txBuilderVersion": "1.16.1",
+    "createdFromSafeAddress": "0x4FF1b9D9ba8558F5EAfCec096318eA0d8b541971",
+    "createdFromOwnerAddress": ""
+  },
+  "transactions": [
+    {
+      "to": "0x4FF1b9D9ba8558F5EAfCec096318eA0d8b541971",
+      "value": "0",
+      "data": null,
+      "contractMethod": {
+        "inputs": [
+          {
+            "type": "address",
+            "name": "module"
+          }
+        ],
+        "name": "enableModule",
+        "payable": false
+      },
+      "contractInputsValues": {
+        "module": "0x143E9DCB5ae2f0a6b177075655ACBb9AC194F97a"
+      }
+    },
+    {
+      "to": "0x143E9DCB5ae2f0a6b177075655ACBb9AC194F97a",
+      "value": "0",
+      "data": null,
+      "contractMethod": {
+        "inputs": [
+          {
+            "type": "bytes32",
+            "name": "role"
+          },
+          {
+            "type": "address",
+            "name": "account"
+          }
+        ],
+        "name": "grantRole",
+        "payable": false
+      },
+      "contractInputsValues": {
+        "role": "0x97667070c54ef182b0f5858b034beac1b6f3089aa2d3188bb1e8929f4fa9b929",
+        "account": "0xb8a87fdaDF3e37bF476EB92b2e82B46189bA0992"
+      }
+    },
+    {
+      "to": "0x143E9DCB5ae2f0a6b177075655ACBb9AC194F97a",
+      "value": "0",
+      "data": null,
+      "contractMethod": {
+        "inputs": [
+          {
+            "type": "address",
+            "name": "_target"
+          }
+        ],
+        "name": "allowTarget",
+        "payable": false
+      },
+      "contractInputsValues": {
+        "_target": "0x68025A4615407993A680102b08a23A61D11C657C"
+      }
+    },
+    {
+      "to": "0x143E9DCB5ae2f0a6b177075655ACBb9AC194F97a",
+      "value": "0",
+      "data": null,
+      "contractMethod": {
+        "inputs": [
+          {
+            "type": "address",
+            "name": "_target"
+          }
+        ],
+        "name": "allowTarget",
+        "payable": false
+      },
+      "contractInputsValues": {
+        "_target": "0x9E3A7026E5767F2d7Ff5e83b0ed011005f45a170"
+      }
+    }
+  ]
+}

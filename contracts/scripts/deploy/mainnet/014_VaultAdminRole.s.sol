@@ -49,12 +49,16 @@ contract $014_VaultAdminRole is AbstractDeployScript("014_VaultAdminRole") {
         address oethVaultProxy = resolver.resolve("OETH_VAULT_PROXY");
 
         govProposal.setDescription(
-            "Upgrade OUSD and OETH vaults: Admin can pause, only Admin or Governor can unpause\n\n"
+            "Upgrade OUSD and OETH vaults: Admin can pause, only Admin or Governor can unpause, "
+            "and minting stops while a vault is under-backed\n\n"
             "Adds an Admin role to both vaults and points it at the 5/8 multisig. Pausing capital "
             "and rebasing stays available to the Strategist, the Admin and the Governor; unpausing "
             "is narrowed to the Admin and the Governor, so the Strategist can no longer lift a "
             "pause it triggered. Each vault is upgraded and has its Admin set in this same "
-            "proposal, so neither is left with an unset Admin."
+            "proposal, so neither is left with an unset Admin.\n\n"
+            "The new implementations also add a mint gate: user mints revert with 'Vault "
+            "under-backed' while the vault's total value is below its OToken supply, so new "
+            "minters cannot buy in above the real value. Strategy mints are not affected."
         );
 
         govProposal.action(ousdVaultProxy, "upgradeTo(address)", abi.encode(resolver.resolve("OUSD_VAULT_IMPL")));

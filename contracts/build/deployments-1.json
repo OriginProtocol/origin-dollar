@@ -159,6 +159,18 @@
         {
             "implementation": "0x33A0f124293fA72e55CEfeFE1e723E04793A7bE9",
             "name": "UNISWAP_V4_LIQUIDITY_MODULE"
+        },
+        {
+            "implementation": "0x279DeA9abF796d59A8421b578112b6e77eC4e6F1",
+            "name": "OUSD_VAULT_IMPL"
+        },
+        {
+            "implementation": "0x795c9E8dF487DD3e27B42EF4b1C8a4c9a397fA98",
+            "name": "OETH_VAULT_IMPL"
+        },
+        {
+            "implementation": "0x143E9DCB5ae2f0a6b177075655ACBb9AC194F97a",
+            "name": "PAUSE_SAFE_MODULE"
         }
     ],
     "executions": [
@@ -221,6 +233,18 @@
             "proposalId": 91505267859951030226833253700849903488427263165343640847453520847791717800282,
             "tsDeployment": 1792488731,
             "tsGovernance": 1793009531
+        },
+        {
+            "name": "014_VaultAdminRole",
+            "proposalId": 0,
+            "tsDeployment": 1797501071,
+            "tsGovernance": 0
+        },
+        {
+            "name": "015_PauseSafeModule",
+            "proposalId": 1,
+            "tsDeployment": 1797501071,
+            "tsGovernance": 0
         }
     ]
 }

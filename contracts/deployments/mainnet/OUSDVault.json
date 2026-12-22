@@ -1,1418 +1,1457 @@
 {
-  "address": "0x82948060c4B72684bEdEdec342350AB344975145",
+  "address": "0x279DeA9abF796d59A8421b578112b6e77eC4e6F1",
   "abi": [
     {
+      "type": "constructor",
       "inputs": [
         {
-          "internalType": "address",
           "name": "_usdc",
-          "type": "address"
+          "type": "address",
+          "internalType": "address"
         }
       ],
-      "stateMutability": "nonpayable",
-      "type": "constructor"
+      "stateMutability": "nonpayable"
     },
     {
-      "anonymous": false,
-      "inputs": [
-        {
-          "indexed": false,
-          "internalType": "uint256",
-          "name": "_threshold",
-          "type": "uint256"
-        }
-      ],
-      "name": "AllocateThresholdUpdated",
-      "type": "event"
-    },
-    {
-      "anonymous": false,
-      "inputs": [
-        {
-          "indexed": false,
-          "internalType": "address",
-          "name": "_asset",
-          "type": "address"
-        },
-        {
-          "indexed": false,
-          "internalType": "address",
-          "name": "_strategy",
-          "type": "address"
-        },
-        {
-          "indexed": false,
-          "internalType": "uint256",
-          "name": "_amount",
-          "type": "uint256"
-        }
-      ],
-      "name": "AssetAllocated",
-      "type": "event"
-    },
-    {
-      "anonymous": false,
-      "inputs": [],
-      "name": "CapitalPaused",
-      "type": "event"
-    },
-    {
-      "anonymous": false,
-      "inputs": [],
-      "name": "CapitalUnpaused",
-      "type": "event"
-    },
-    {
-      "anonymous": false,
-      "inputs": [
-        {
-          "indexed": false,
-          "internalType": "address",
-          "name": "_strategy",
-          "type": "address"
-        }
-      ],
-      "name": "DefaultStrategyUpdated",
-      "type": "event"
-    },
-    {
-      "anonymous": false,
-      "inputs": [
-        {
-          "indexed": false,
-          "internalType": "uint256",
-          "name": "dripDuration",
-          "type": "uint256"
-        }
-      ],
-      "name": "DripDurationChanged",
-      "type": "event"
-    },
-    {
-      "anonymous": false,
-      "inputs": [
-        {
-          "indexed": true,
-          "internalType": "address",
-          "name": "previousGovernor",
-          "type": "address"
-        },
-        {
-          "indexed": true,
-          "internalType": "address",
-          "name": "newGovernor",
-          "type": "address"
-        }
-      ],
-      "name": "GovernorshipTransferred",
-      "type": "event"
-    },
-    {
-      "anonymous": false,
-      "inputs": [
-        {
-          "indexed": false,
-          "internalType": "uint256",
-          "name": "maxSupplyDiff",
-          "type": "uint256"
-        }
-      ],
-      "name": "MaxSupplyDiffChanged",
-      "type": "event"
-    },
-    {
-      "anonymous": false,
-      "inputs": [
-        {
-          "indexed": false,
-          "internalType": "address",
-          "name": "_addr",
-          "type": "address"
-        },
-        {
-          "indexed": false,
-          "internalType": "uint256",
-          "name": "_value",
-          "type": "uint256"
-        }
-      ],
-      "name": "Mint",
-      "type": "event"
-    },
-    {
-      "anonymous": false,
-      "inputs": [
-        {
-          "indexed": false,
-          "internalType": "address",
-          "name": "newOperator",
-          "type": "address"
-        }
-      ],
-      "name": "OperatorUpdated",
-      "type": "event"
-    },
-    {
-      "anonymous": false,
-      "inputs": [
-        {
-          "indexed": true,
-          "internalType": "address",
-          "name": "previousGovernor",
-          "type": "address"
-        },
-        {
-          "indexed": true,
-          "internalType": "address",
-          "name": "newGovernor",
-          "type": "address"
-        }
-      ],
-      "name": "PendingGovernorshipTransfer",
-      "type": "event"
-    },
-    {
-      "anonymous": false,
-      "inputs": [],
-      "name": "RebasePaused",
-      "type": "event"
-    },
-    {
-      "anonymous": false,
-      "inputs": [
-        {
-          "indexed": false,
-          "internalType": "uint256",
-          "name": "rebaseRatePerSecond",
-          "type": "uint256"
-        }
-      ],
-      "name": "RebasePerSecondMaxChanged",
-      "type": "event"
-    },
-    {
-      "anonymous": false,
-      "inputs": [],
-      "name": "RebaseUnpaused",
-      "type": "event"
-    },
-    {
-      "anonymous": false,
-      "inputs": [
-        {
-          "indexed": false,
-          "internalType": "address",
-          "name": "_addr",
-          "type": "address"
-        },
-        {
-          "indexed": false,
-          "internalType": "uint256",
-          "name": "_value",
-          "type": "uint256"
-        }
-      ],
-      "name": "Redeem",
-      "type": "event"
-    },
-    {
-      "anonymous": false,
-      "inputs": [
-        {
-          "indexed": false,
-          "internalType": "address",
-          "name": "_address",
-          "type": "address"
-        }
-      ],
-      "name": "StrategistUpdated",
-      "type": "event"
-    },
-    {
-      "anonymous": false,
-      "inputs": [
-        {
-          "indexed": true,
-          "internalType": "address",
-          "name": "strategy",
-          "type": "address"
-        }
-      ],
-      "name": "StrategyAddedToMintWhitelist",
-      "type": "event"
-    },
-    {
-      "anonymous": false,
-      "inputs": [
-        {
-          "indexed": false,
-          "internalType": "address",
-          "name": "_addr",
-          "type": "address"
-        }
-      ],
-      "name": "StrategyApproved",
-      "type": "event"
-    },
-    {
-      "anonymous": false,
-      "inputs": [
-        {
-          "indexed": false,
-          "internalType": "address",
-          "name": "_addr",
-          "type": "address"
-        }
-      ],
-      "name": "StrategyRemoved",
-      "type": "event"
-    },
-    {
-      "anonymous": false,
-      "inputs": [
-        {
-          "indexed": true,
-          "internalType": "address",
-          "name": "strategy",
-          "type": "address"
-        }
-      ],
-      "name": "StrategyRemovedFromMintWhitelist",
-      "type": "event"
-    },
-    {
-      "anonymous": false,
-      "inputs": [
-        {
-          "indexed": false,
-          "internalType": "address",
-          "name": "_address",
-          "type": "address"
-        }
-      ],
-      "name": "TrusteeAddressChanged",
-      "type": "event"
-    },
-    {
-      "anonymous": false,
-      "inputs": [
-        {
-          "indexed": false,
-          "internalType": "uint256",
-          "name": "_basis",
-          "type": "uint256"
-        }
-      ],
-      "name": "TrusteeFeeBpsChanged",
-      "type": "event"
-    },
-    {
-      "anonymous": false,
-      "inputs": [
-        {
-          "indexed": false,
-          "internalType": "uint256",
-          "name": "_vaultBuffer",
-          "type": "uint256"
-        }
-      ],
-      "name": "VaultBufferUpdated",
-      "type": "event"
-    },
-    {
-      "anonymous": false,
-      "inputs": [
-        {
-          "indexed": false,
-          "internalType": "uint256",
-          "name": "_newDelay",
-          "type": "uint256"
-        }
-      ],
-      "name": "WithdrawalClaimDelayUpdated",
-      "type": "event"
-    },
-    {
-      "anonymous": false,
-      "inputs": [
-        {
-          "indexed": false,
-          "internalType": "uint256",
-          "name": "_claimable",
-          "type": "uint256"
-        },
-        {
-          "indexed": false,
-          "internalType": "uint256",
-          "name": "_newClaimable",
-          "type": "uint256"
-        }
-      ],
-      "name": "WithdrawalClaimable",
-      "type": "event"
-    },
-    {
-      "anonymous": false,
-      "inputs": [
-        {
-          "indexed": true,
-          "internalType": "address",
-          "name": "_withdrawer",
-          "type": "address"
-        },
-        {
-          "indexed": true,
-          "internalType": "uint256",
-          "name": "_requestId",
-          "type": "uint256"
-        },
-        {
-          "indexed": false,
-          "internalType": "uint256",
-          "name": "_amount",
-          "type": "uint256"
-        }
-      ],
-      "name": "WithdrawalClaimed",
-      "type": "event"
-    },
-    {
-      "anonymous": false,
-      "inputs": [
-        {
-          "indexed": true,
-          "internalType": "address",
-          "name": "_withdrawer",
-          "type": "address"
-        },
-        {
-          "indexed": true,
-          "internalType": "uint256",
-          "name": "_requestId",
-          "type": "uint256"
-        },
-        {
-          "indexed": false,
-          "internalType": "uint256",
-          "name": "_amount",
-          "type": "uint256"
-        },
-        {
-          "indexed": false,
-          "internalType": "uint256",
-          "name": "_queued",
-          "type": "uint256"
-        }
-      ],
-      "name": "WithdrawalRequested",
-      "type": "event"
-    },
-    {
-      "anonymous": false,
-      "inputs": [
-        {
-          "indexed": false,
-          "internalType": "address",
-          "name": "_to",
-          "type": "address"
-        },
-        {
-          "indexed": false,
-          "internalType": "uint256",
-          "name": "_yield",
-          "type": "uint256"
-        },
-        {
-          "indexed": false,
-          "internalType": "uint256",
-          "name": "_fee",
-          "type": "uint256"
-        }
-      ],
-      "name": "YieldDistribution",
-      "type": "event"
-    },
-    {
-      "inputs": [
-        {
-          "internalType": "address",
-          "name": "strategyAddr",
-          "type": "address"
-        }
-      ],
+      "type": "function",
       "name": "addStrategyToMintWhitelist",
-      "outputs": [],
-      "stateMutability": "nonpayable",
-      "type": "function"
-    },
-    {
-      "inputs": [],
-      "name": "addWithdrawalQueueLiquidity",
-      "outputs": [],
-      "stateMutability": "nonpayable",
-      "type": "function"
-    },
-    {
-      "inputs": [],
-      "name": "allocate",
-      "outputs": [],
-      "stateMutability": "nonpayable",
-      "type": "function"
-    },
-    {
       "inputs": [
         {
-          "internalType": "address",
-          "name": "_addr",
-          "type": "address"
-        }
-      ],
-      "name": "approveStrategy",
-      "outputs": [],
-      "stateMutability": "nonpayable",
-      "type": "function"
-    },
-    {
-      "inputs": [],
-      "name": "asset",
-      "outputs": [
-        {
-          "internalType": "address",
-          "name": "",
-          "type": "address"
-        }
-      ],
-      "stateMutability": "view",
-      "type": "function"
-    },
-    {
-      "inputs": [],
-      "name": "autoAllocateThreshold",
-      "outputs": [
-        {
-          "internalType": "uint256",
-          "name": "",
-          "type": "uint256"
-        }
-      ],
-      "stateMutability": "view",
-      "type": "function"
-    },
-    {
-      "inputs": [
-        {
-          "internalType": "uint256",
-          "name": "_amount",
-          "type": "uint256"
-        }
-      ],
-      "name": "burnForStrategy",
-      "outputs": [],
-      "stateMutability": "nonpayable",
-      "type": "function"
-    },
-    {
-      "inputs": [],
-      "name": "capitalPaused",
-      "outputs": [
-        {
-          "internalType": "bool",
-          "name": "",
-          "type": "bool"
-        }
-      ],
-      "stateMutability": "view",
-      "type": "function"
-    },
-    {
-      "inputs": [
-        {
-          "internalType": "address",
-          "name": "_asset",
-          "type": "address"
-        }
-      ],
-      "name": "checkBalance",
-      "outputs": [
-        {
-          "internalType": "uint256",
-          "name": "",
-          "type": "uint256"
-        }
-      ],
-      "stateMutability": "view",
-      "type": "function"
-    },
-    {
-      "inputs": [],
-      "name": "claimGovernance",
-      "outputs": [],
-      "stateMutability": "nonpayable",
-      "type": "function"
-    },
-    {
-      "inputs": [
-        {
-          "internalType": "uint256",
-          "name": "_requestId",
-          "type": "uint256"
-        }
-      ],
-      "name": "claimWithdrawal",
-      "outputs": [
-        {
-          "internalType": "uint256",
-          "name": "amount",
-          "type": "uint256"
-        }
-      ],
-      "stateMutability": "nonpayable",
-      "type": "function"
-    },
-    {
-      "inputs": [
-        {
-          "internalType": "uint256[]",
-          "name": "_requestIds",
-          "type": "uint256[]"
-        }
-      ],
-      "name": "claimWithdrawals",
-      "outputs": [
-        {
-          "internalType": "uint256[]",
-          "name": "amounts",
-          "type": "uint256[]"
-        },
-        {
-          "internalType": "uint256",
-          "name": "totalAmount",
-          "type": "uint256"
-        }
-      ],
-      "stateMutability": "nonpayable",
-      "type": "function"
-    },
-    {
-      "inputs": [],
-      "name": "defaultStrategy",
-      "outputs": [
-        {
-          "internalType": "address",
-          "name": "",
-          "type": "address"
-        }
-      ],
-      "stateMutability": "view",
-      "type": "function"
-    },
-    {
-      "inputs": [
-        {
-          "internalType": "address",
-          "name": "_strategyToAddress",
-          "type": "address"
-        },
-        {
-          "internalType": "address[]",
-          "name": "_assets",
-          "type": "address[]"
-        },
-        {
-          "internalType": "uint256[]",
-          "name": "_amounts",
-          "type": "uint256[]"
-        }
-      ],
-      "name": "depositToStrategy",
-      "outputs": [],
-      "stateMutability": "nonpayable",
-      "type": "function"
-    },
-    {
-      "inputs": [],
-      "name": "dripDuration",
-      "outputs": [
-        {
-          "internalType": "uint64",
-          "name": "",
-          "type": "uint64"
-        }
-      ],
-      "stateMutability": "view",
-      "type": "function"
-    },
-    {
-      "inputs": [],
-      "name": "getAllAssets",
-      "outputs": [
-        {
-          "internalType": "address[]",
-          "name": "",
-          "type": "address[]"
-        }
-      ],
-      "stateMutability": "view",
-      "type": "function"
-    },
-    {
-      "inputs": [],
-      "name": "getAllStrategies",
-      "outputs": [
-        {
-          "internalType": "address[]",
-          "name": "",
-          "type": "address[]"
-        }
-      ],
-      "stateMutability": "view",
-      "type": "function"
-    },
-    {
-      "inputs": [],
-      "name": "getAssetCount",
-      "outputs": [
-        {
-          "internalType": "uint256",
-          "name": "",
-          "type": "uint256"
-        }
-      ],
-      "stateMutability": "view",
-      "type": "function"
-    },
-    {
-      "inputs": [],
-      "name": "getStrategyCount",
-      "outputs": [
-        {
-          "internalType": "uint256",
-          "name": "",
-          "type": "uint256"
-        }
-      ],
-      "stateMutability": "view",
-      "type": "function"
-    },
-    {
-      "inputs": [],
-      "name": "governor",
-      "outputs": [
-        {
-          "internalType": "address",
-          "name": "",
-          "type": "address"
-        }
-      ],
-      "stateMutability": "view",
-      "type": "function"
-    },
-    {
-      "inputs": [
-        {
-          "internalType": "address",
-          "name": "_oToken",
-          "type": "address"
-        }
-      ],
-      "name": "initialize",
-      "outputs": [],
-      "stateMutability": "nonpayable",
-      "type": "function"
-    },
-    {
-      "inputs": [],
-      "name": "isGovernor",
-      "outputs": [
-        {
-          "internalType": "bool",
-          "name": "",
-          "type": "bool"
-        }
-      ],
-      "stateMutability": "view",
-      "type": "function"
-    },
-    {
-      "inputs": [
-        {
-          "internalType": "address",
-          "name": "",
-          "type": "address"
-        }
-      ],
-      "name": "isMintWhitelistedStrategy",
-      "outputs": [
-        {
-          "internalType": "bool",
-          "name": "",
-          "type": "bool"
-        }
-      ],
-      "stateMutability": "view",
-      "type": "function"
-    },
-    {
-      "inputs": [
-        {
-          "internalType": "address",
-          "name": "_asset",
-          "type": "address"
-        }
-      ],
-      "name": "isSupportedAsset",
-      "outputs": [
-        {
-          "internalType": "bool",
-          "name": "",
-          "type": "bool"
-        }
-      ],
-      "stateMutability": "view",
-      "type": "function"
-    },
-    {
-      "inputs": [],
-      "name": "lastRebase",
-      "outputs": [
-        {
-          "internalType": "uint64",
-          "name": "",
-          "type": "uint64"
-        }
-      ],
-      "stateMutability": "view",
-      "type": "function"
-    },
-    {
-      "inputs": [],
-      "name": "maxSupplyDiff",
-      "outputs": [
-        {
-          "internalType": "uint256",
-          "name": "",
-          "type": "uint256"
-        }
-      ],
-      "stateMutability": "view",
-      "type": "function"
-    },
-    {
-      "inputs": [
-        {
-          "internalType": "address",
-          "name": "",
-          "type": "address"
-        },
-        {
-          "internalType": "uint256",
-          "name": "_amount",
-          "type": "uint256"
-        },
-        {
-          "internalType": "uint256",
-          "name": "",
-          "type": "uint256"
-        }
-      ],
-      "name": "mint",
-      "outputs": [],
-      "stateMutability": "nonpayable",
-      "type": "function"
-    },
-    {
-      "inputs": [
-        {
-          "internalType": "uint256",
-          "name": "_amount",
-          "type": "uint256"
-        }
-      ],
-      "name": "mint",
-      "outputs": [],
-      "stateMutability": "nonpayable",
-      "type": "function"
-    },
-    {
-      "inputs": [
-        {
-          "internalType": "uint256",
-          "name": "_amount",
-          "type": "uint256"
-        }
-      ],
-      "name": "mintForStrategy",
-      "outputs": [],
-      "stateMutability": "nonpayable",
-      "type": "function"
-    },
-    {
-      "inputs": [],
-      "name": "oToken",
-      "outputs": [
-        {
-          "internalType": "contract OUSD",
-          "name": "",
-          "type": "address"
-        }
-      ],
-      "stateMutability": "view",
-      "type": "function"
-    },
-    {
-      "inputs": [],
-      "name": "oUSD",
-      "outputs": [
-        {
-          "internalType": "contract OUSD",
-          "name": "",
-          "type": "address"
-        }
-      ],
-      "stateMutability": "view",
-      "type": "function"
-    },
-    {
-      "inputs": [],
-      "name": "operatorAddr",
-      "outputs": [
-        {
-          "internalType": "address",
-          "name": "",
-          "type": "address"
-        }
-      ],
-      "stateMutability": "view",
-      "type": "function"
-    },
-    {
-      "inputs": [],
-      "name": "pauseCapital",
-      "outputs": [],
-      "stateMutability": "nonpayable",
-      "type": "function"
-    },
-    {
-      "inputs": [],
-      "name": "pauseRebase",
-      "outputs": [],
-      "stateMutability": "nonpayable",
-      "type": "function"
-    },
-    {
-      "inputs": [],
-      "name": "previewYield",
-      "outputs": [
-        {
-          "internalType": "uint256",
-          "name": "yield",
-          "type": "uint256"
-        }
-      ],
-      "stateMutability": "view",
-      "type": "function"
-    },
-    {
-      "inputs": [],
-      "name": "rebase",
-      "outputs": [],
-      "stateMutability": "nonpayable",
-      "type": "function"
-    },
-    {
-      "inputs": [],
-      "name": "rebasePaused",
-      "outputs": [
-        {
-          "internalType": "bool",
-          "name": "",
-          "type": "bool"
-        }
-      ],
-      "stateMutability": "view",
-      "type": "function"
-    },
-    {
-      "inputs": [],
-      "name": "rebasePerSecondMax",
-      "outputs": [
-        {
-          "internalType": "uint64",
-          "name": "",
-          "type": "uint64"
-        }
-      ],
-      "stateMutability": "view",
-      "type": "function"
-    },
-    {
-      "inputs": [],
-      "name": "rebasePerSecondTarget",
-      "outputs": [
-        {
-          "internalType": "uint64",
-          "name": "",
-          "type": "uint64"
-        }
-      ],
-      "stateMutability": "view",
-      "type": "function"
-    },
-    {
-      "inputs": [
-        {
-          "internalType": "address",
-          "name": "_addr",
-          "type": "address"
-        }
-      ],
-      "name": "removeStrategy",
-      "outputs": [],
-      "stateMutability": "nonpayable",
-      "type": "function"
-    },
-    {
-      "inputs": [
-        {
-          "internalType": "address",
           "name": "strategyAddr",
-          "type": "address"
+          "type": "address",
+          "internalType": "address"
         }
       ],
-      "name": "removeStrategyFromMintWhitelist",
       "outputs": [],
-      "stateMutability": "nonpayable",
-      "type": "function"
+      "stateMutability": "nonpayable"
     },
     {
+      "type": "function",
+      "name": "addWithdrawalQueueLiquidity",
+      "inputs": [],
+      "outputs": [],
+      "stateMutability": "nonpayable"
+    },
+    {
+      "type": "function",
+      "name": "adminAddr",
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "",
+          "type": "address",
+          "internalType": "address"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "allocate",
+      "inputs": [],
+      "outputs": [],
+      "stateMutability": "nonpayable"
+    },
+    {
+      "type": "function",
+      "name": "approveStrategy",
       "inputs": [
         {
-          "internalType": "uint256",
+          "name": "_addr",
+          "type": "address",
+          "internalType": "address"
+        }
+      ],
+      "outputs": [],
+      "stateMutability": "nonpayable"
+    },
+    {
+      "type": "function",
+      "name": "asset",
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "",
+          "type": "address",
+          "internalType": "address"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "autoAllocateThreshold",
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "",
+          "type": "uint256",
+          "internalType": "uint256"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "burnForStrategy",
+      "inputs": [
+        {
           "name": "_amount",
-          "type": "uint256"
+          "type": "uint256",
+          "internalType": "uint256"
         }
       ],
-      "name": "requestWithdrawal",
-      "outputs": [
-        {
-          "internalType": "uint256",
-          "name": "requestId",
-          "type": "uint256"
-        },
-        {
-          "internalType": "uint256",
-          "name": "queued",
-          "type": "uint256"
-        }
-      ],
-      "stateMutability": "nonpayable",
-      "type": "function"
-    },
-    {
-      "inputs": [
-        {
-          "internalType": "uint256",
-          "name": "_threshold",
-          "type": "uint256"
-        }
-      ],
-      "name": "setAutoAllocateThreshold",
       "outputs": [],
-      "stateMutability": "nonpayable",
-      "type": "function"
+      "stateMutability": "nonpayable"
     },
     {
-      "inputs": [
-        {
-          "internalType": "address",
-          "name": "_strategy",
-          "type": "address"
-        }
-      ],
-      "name": "setDefaultStrategy",
-      "outputs": [],
-      "stateMutability": "nonpayable",
-      "type": "function"
-    },
-    {
-      "inputs": [
-        {
-          "internalType": "uint256",
-          "name": "_dripDuration",
-          "type": "uint256"
-        }
-      ],
-      "name": "setDripDuration",
-      "outputs": [],
-      "stateMutability": "nonpayable",
-      "type": "function"
-    },
-    {
-      "inputs": [
-        {
-          "internalType": "uint256",
-          "name": "_maxSupplyDiff",
-          "type": "uint256"
-        }
-      ],
-      "name": "setMaxSupplyDiff",
-      "outputs": [],
-      "stateMutability": "nonpayable",
-      "type": "function"
-    },
-    {
-      "inputs": [
-        {
-          "internalType": "address",
-          "name": "_operator",
-          "type": "address"
-        }
-      ],
-      "name": "setOperatorAddr",
-      "outputs": [],
-      "stateMutability": "nonpayable",
-      "type": "function"
-    },
-    {
-      "inputs": [
-        {
-          "internalType": "uint256",
-          "name": "apr",
-          "type": "uint256"
-        }
-      ],
-      "name": "setRebaseRateMax",
-      "outputs": [],
-      "stateMutability": "nonpayable",
-      "type": "function"
-    },
-    {
-      "inputs": [
-        {
-          "internalType": "address",
-          "name": "_address",
-          "type": "address"
-        }
-      ],
-      "name": "setStrategistAddr",
-      "outputs": [],
-      "stateMutability": "nonpayable",
-      "type": "function"
-    },
-    {
-      "inputs": [
-        {
-          "internalType": "address",
-          "name": "_address",
-          "type": "address"
-        }
-      ],
-      "name": "setTrusteeAddress",
-      "outputs": [],
-      "stateMutability": "nonpayable",
-      "type": "function"
-    },
-    {
-      "inputs": [
-        {
-          "internalType": "uint256",
-          "name": "_basis",
-          "type": "uint256"
-        }
-      ],
-      "name": "setTrusteeFeeBps",
-      "outputs": [],
-      "stateMutability": "nonpayable",
-      "type": "function"
-    },
-    {
-      "inputs": [
-        {
-          "internalType": "uint256",
-          "name": "_vaultBuffer",
-          "type": "uint256"
-        }
-      ],
-      "name": "setVaultBuffer",
-      "outputs": [],
-      "stateMutability": "nonpayable",
-      "type": "function"
-    },
-    {
-      "inputs": [
-        {
-          "internalType": "uint256",
-          "name": "_delay",
-          "type": "uint256"
-        }
-      ],
-      "name": "setWithdrawalClaimDelay",
-      "outputs": [],
-      "stateMutability": "nonpayable",
-      "type": "function"
-    },
-    {
-      "inputs": [
-        {
-          "internalType": "address",
-          "name": "",
-          "type": "address"
-        }
-      ],
-      "name": "strategies",
-      "outputs": [
-        {
-          "internalType": "bool",
-          "name": "isSupported",
-          "type": "bool"
-        },
-        {
-          "internalType": "uint256",
-          "name": "_deprecated",
-          "type": "uint256"
-        }
-      ],
-      "stateMutability": "view",
-      "type": "function"
-    },
-    {
+      "type": "function",
+      "name": "capitalPaused",
       "inputs": [],
-      "name": "strategistAddr",
       "outputs": [
         {
-          "internalType": "address",
           "name": "",
-          "type": "address"
+          "type": "bool",
+          "internalType": "bool"
         }
       ],
-      "stateMutability": "view",
-      "type": "function"
+      "stateMutability": "view"
     },
     {
-      "inputs": [],
-      "name": "totalValue",
-      "outputs": [
-        {
-          "internalType": "uint256",
-          "name": "value",
-          "type": "uint256"
-        }
-      ],
-      "stateMutability": "view",
-      "type": "function"
-    },
-    {
+      "type": "function",
+      "name": "checkBalance",
       "inputs": [
         {
-          "internalType": "address",
-          "name": "_newGovernor",
-          "type": "address"
-        }
-      ],
-      "name": "transferGovernance",
-      "outputs": [],
-      "stateMutability": "nonpayable",
-      "type": "function"
-    },
-    {
-      "inputs": [
-        {
-          "internalType": "address",
           "name": "_asset",
-          "type": "address"
-        },
-        {
-          "internalType": "uint256",
-          "name": "_amount",
-          "type": "uint256"
+          "type": "address",
+          "internalType": "address"
         }
       ],
-      "name": "transferToken",
-      "outputs": [],
-      "stateMutability": "nonpayable",
-      "type": "function"
-    },
-    {
-      "inputs": [],
-      "name": "trusteeAddress",
       "outputs": [
         {
-          "internalType": "address",
           "name": "",
-          "type": "address"
+          "type": "uint256",
+          "internalType": "uint256"
         }
       ],
-      "stateMutability": "view",
-      "type": "function"
+      "stateMutability": "view"
     },
     {
+      "type": "function",
+      "name": "claimGovernance",
       "inputs": [],
-      "name": "trusteeFeeBps",
-      "outputs": [
-        {
-          "internalType": "uint256",
-          "name": "",
-          "type": "uint256"
-        }
-      ],
-      "stateMutability": "view",
-      "type": "function"
-    },
-    {
-      "inputs": [],
-      "name": "unpauseCapital",
       "outputs": [],
-      "stateMutability": "nonpayable",
-      "type": "function"
+      "stateMutability": "nonpayable"
     },
     {
-      "inputs": [],
-      "name": "unpauseRebase",
-      "outputs": [],
-      "stateMutability": "nonpayable",
-      "type": "function"
-    },
-    {
-      "inputs": [],
-      "name": "vaultBuffer",
-      "outputs": [
-        {
-          "internalType": "uint256",
-          "name": "",
-          "type": "uint256"
-        }
-      ],
-      "stateMutability": "view",
-      "type": "function"
-    },
-    {
-      "inputs": [],
-      "name": "withdrawAllFromStrategies",
-      "outputs": [],
-      "stateMutability": "nonpayable",
-      "type": "function"
-    },
-    {
+      "type": "function",
+      "name": "claimWithdrawal",
       "inputs": [
         {
-          "internalType": "address",
-          "name": "_strategyAddr",
-          "type": "address"
+          "name": "_requestId",
+          "type": "uint256",
+          "internalType": "uint256"
         }
       ],
-      "name": "withdrawAllFromStrategy",
-      "outputs": [],
-      "stateMutability": "nonpayable",
-      "type": "function"
-    },
-    {
-      "inputs": [
-        {
-          "internalType": "address",
-          "name": "_strategyFromAddress",
-          "type": "address"
-        },
-        {
-          "internalType": "address[]",
-          "name": "_assets",
-          "type": "address[]"
-        },
-        {
-          "internalType": "uint256[]",
-          "name": "_amounts",
-          "type": "uint256[]"
-        }
-      ],
-      "name": "withdrawFromStrategy",
-      "outputs": [],
-      "stateMutability": "nonpayable",
-      "type": "function"
-    },
-    {
-      "inputs": [],
-      "name": "withdrawalClaimDelay",
       "outputs": [
         {
-          "internalType": "uint256",
-          "name": "",
-          "type": "uint256"
-        }
-      ],
-      "stateMutability": "view",
-      "type": "function"
-    },
-    {
-      "inputs": [],
-      "name": "withdrawalQueueMetadata",
-      "outputs": [
-        {
-          "internalType": "uint128",
-          "name": "queued",
-          "type": "uint128"
-        },
-        {
-          "internalType": "uint128",
-          "name": "claimable",
-          "type": "uint128"
-        },
-        {
-          "internalType": "uint128",
-          "name": "claimed",
-          "type": "uint128"
-        },
-        {
-          "internalType": "uint128",
-          "name": "nextWithdrawalIndex",
-          "type": "uint128"
-        }
-      ],
-      "stateMutability": "view",
-      "type": "function"
-    },
-    {
-      "inputs": [
-        {
-          "internalType": "uint256",
-          "name": "",
-          "type": "uint256"
-        }
-      ],
-      "name": "withdrawalRequests",
-      "outputs": [
-        {
-          "internalType": "address",
-          "name": "withdrawer",
-          "type": "address"
-        },
-        {
-          "internalType": "bool",
-          "name": "claimed",
-          "type": "bool"
-        },
-        {
-          "internalType": "uint40",
-          "name": "timestamp",
-          "type": "uint40"
-        },
-        {
-          "internalType": "uint128",
           "name": "amount",
-          "type": "uint128"
-        },
-        {
-          "internalType": "uint128",
-          "name": "queued",
-          "type": "uint128"
+          "type": "uint256",
+          "internalType": "uint256"
         }
       ],
-      "stateMutability": "view",
-      "type": "function"
+      "stateMutability": "nonpayable"
+    },
+    {
+      "type": "function",
+      "name": "claimWithdrawals",
+      "inputs": [
+        {
+          "name": "_requestIds",
+          "type": "uint256[]",
+          "internalType": "uint256[]"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "amounts",
+          "type": "uint256[]",
+          "internalType": "uint256[]"
+        },
+        {
+          "name": "totalAmount",
+          "type": "uint256",
+          "internalType": "uint256"
+        }
+      ],
+      "stateMutability": "nonpayable"
+    },
+    {
+      "type": "function",
+      "name": "defaultStrategy",
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "",
+          "type": "address",
+          "internalType": "address"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "depositToStrategy",
+      "inputs": [
+        {
+          "name": "_strategyToAddress",
+          "type": "address",
+          "internalType": "address"
+        },
+        {
+          "name": "_assets",
+          "type": "address[]",
+          "internalType": "address[]"
+        },
+        {
+          "name": "_amounts",
+          "type": "uint256[]",
+          "internalType": "uint256[]"
+        }
+      ],
+      "outputs": [],
+      "stateMutability": "nonpayable"
+    },
+    {
+      "type": "function",
+      "name": "dripDuration",
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "",
+          "type": "uint64",
+          "internalType": "uint64"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "getAllAssets",
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "",
+          "type": "address[]",
+          "internalType": "address[]"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "getAllStrategies",
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "",
+          "type": "address[]",
+          "internalType": "address[]"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "getAssetCount",
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "",
+          "type": "uint256",
+          "internalType": "uint256"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "getStrategyCount",
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "",
+          "type": "uint256",
+          "internalType": "uint256"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "governor",
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "",
+          "type": "address",
+          "internalType": "address"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "initialize",
+      "inputs": [
+        {
+          "name": "_oToken",
+          "type": "address",
+          "internalType": "address"
+        }
+      ],
+      "outputs": [],
+      "stateMutability": "nonpayable"
+    },
+    {
+      "type": "function",
+      "name": "isGovernor",
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "",
+          "type": "bool",
+          "internalType": "bool"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "isMintWhitelistedStrategy",
+      "inputs": [
+        {
+          "name": "",
+          "type": "address",
+          "internalType": "address"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "",
+          "type": "bool",
+          "internalType": "bool"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "isSupportedAsset",
+      "inputs": [
+        {
+          "name": "_asset",
+          "type": "address",
+          "internalType": "address"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "",
+          "type": "bool",
+          "internalType": "bool"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "lastRebase",
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "",
+          "type": "uint64",
+          "internalType": "uint64"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "maxSupplyDiff",
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "",
+          "type": "uint256",
+          "internalType": "uint256"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "mint",
+      "inputs": [
+        {
+          "name": "",
+          "type": "address",
+          "internalType": "address"
+        },
+        {
+          "name": "_amount",
+          "type": "uint256",
+          "internalType": "uint256"
+        },
+        {
+          "name": "",
+          "type": "uint256",
+          "internalType": "uint256"
+        }
+      ],
+      "outputs": [],
+      "stateMutability": "nonpayable"
+    },
+    {
+      "type": "function",
+      "name": "mint",
+      "inputs": [
+        {
+          "name": "_amount",
+          "type": "uint256",
+          "internalType": "uint256"
+        }
+      ],
+      "outputs": [],
+      "stateMutability": "nonpayable"
+    },
+    {
+      "type": "function",
+      "name": "mintForStrategy",
+      "inputs": [
+        {
+          "name": "_amount",
+          "type": "uint256",
+          "internalType": "uint256"
+        }
+      ],
+      "outputs": [],
+      "stateMutability": "nonpayable"
+    },
+    {
+      "type": "function",
+      "name": "oToken",
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "",
+          "type": "address",
+          "internalType": "contract OUSD"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "oUSD",
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "",
+          "type": "address",
+          "internalType": "contract OUSD"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "operatorAddr",
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "",
+          "type": "address",
+          "internalType": "address"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "pauseCapital",
+      "inputs": [],
+      "outputs": [],
+      "stateMutability": "nonpayable"
+    },
+    {
+      "type": "function",
+      "name": "pauseRebase",
+      "inputs": [],
+      "outputs": [],
+      "stateMutability": "nonpayable"
+    },
+    {
+      "type": "function",
+      "name": "previewYield",
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "yield",
+          "type": "uint256",
+          "internalType": "uint256"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "rebase",
+      "inputs": [],
+      "outputs": [],
+      "stateMutability": "nonpayable"
+    },
+    {
+      "type": "function",
+      "name": "rebasePaused",
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "",
+          "type": "bool",
+          "internalType": "bool"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "rebasePerSecondMax",
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "",
+          "type": "uint64",
+          "internalType": "uint64"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "rebasePerSecondTarget",
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "",
+          "type": "uint64",
+          "internalType": "uint64"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "removeStrategy",
+      "inputs": [
+        {
+          "name": "_addr",
+          "type": "address",
+          "internalType": "address"
+        }
+      ],
+      "outputs": [],
+      "stateMutability": "nonpayable"
+    },
+    {
+      "type": "function",
+      "name": "removeStrategyFromMintWhitelist",
+      "inputs": [
+        {
+          "name": "strategyAddr",
+          "type": "address",
+          "internalType": "address"
+        }
+      ],
+      "outputs": [],
+      "stateMutability": "nonpayable"
+    },
+    {
+      "type": "function",
+      "name": "requestWithdrawal",
+      "inputs": [
+        {
+          "name": "_amount",
+          "type": "uint256",
+          "internalType": "uint256"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "requestId",
+          "type": "uint256",
+          "internalType": "uint256"
+        },
+        {
+          "name": "queued",
+          "type": "uint256",
+          "internalType": "uint256"
+        }
+      ],
+      "stateMutability": "nonpayable"
+    },
+    {
+      "type": "function",
+      "name": "setAdminAddr",
+      "inputs": [
+        {
+          "name": "_admin",
+          "type": "address",
+          "internalType": "address"
+        }
+      ],
+      "outputs": [],
+      "stateMutability": "nonpayable"
+    },
+    {
+      "type": "function",
+      "name": "setAutoAllocateThreshold",
+      "inputs": [
+        {
+          "name": "_threshold",
+          "type": "uint256",
+          "internalType": "uint256"
+        }
+      ],
+      "outputs": [],
+      "stateMutability": "nonpayable"
+    },
+    {
+      "type": "function",
+      "name": "setDefaultStrategy",
+      "inputs": [
+        {
+          "name": "_strategy",
+          "type": "address",
+          "internalType": "address"
+        }
+      ],
+      "outputs": [],
+      "stateMutability": "nonpayable"
+    },
+    {
+      "type": "function",
+      "name": "setDripDuration",
+      "inputs": [
+        {
+          "name": "_dripDuration",
+          "type": "uint256",
+          "internalType": "uint256"
+        }
+      ],
+      "outputs": [],
+      "stateMutability": "nonpayable"
+    },
+    {
+      "type": "function",
+      "name": "setMaxSupplyDiff",
+      "inputs": [
+        {
+          "name": "_maxSupplyDiff",
+          "type": "uint256",
+          "internalType": "uint256"
+        }
+      ],
+      "outputs": [],
+      "stateMutability": "nonpayable"
+    },
+    {
+      "type": "function",
+      "name": "setOperatorAddr",
+      "inputs": [
+        {
+          "name": "_operator",
+          "type": "address",
+          "internalType": "address"
+        }
+      ],
+      "outputs": [],
+      "stateMutability": "nonpayable"
+    },
+    {
+      "type": "function",
+      "name": "setRebaseRateMax",
+      "inputs": [
+        {
+          "name": "apr",
+          "type": "uint256",
+          "internalType": "uint256"
+        }
+      ],
+      "outputs": [],
+      "stateMutability": "nonpayable"
+    },
+    {
+      "type": "function",
+      "name": "setStrategistAddr",
+      "inputs": [
+        {
+          "name": "_address",
+          "type": "address",
+          "internalType": "address"
+        }
+      ],
+      "outputs": [],
+      "stateMutability": "nonpayable"
+    },
+    {
+      "type": "function",
+      "name": "setTrusteeAddress",
+      "inputs": [
+        {
+          "name": "_address",
+          "type": "address",
+          "internalType": "address"
+        }
+      ],
+      "outputs": [],
+      "stateMutability": "nonpayable"
+    },
+    {
+      "type": "function",
+      "name": "setTrusteeFeeBps",
+      "inputs": [
+        {
+          "name": "_basis",
+          "type": "uint256",
+          "internalType": "uint256"
+        }
+      ],
+      "outputs": [],
+      "stateMutability": "nonpayable"
+    },
+    {
+      "type": "function",
+      "name": "setVaultBuffer",
+      "inputs": [
+        {
+          "name": "_vaultBuffer",
+          "type": "uint256",
+          "internalType": "uint256"
+        }
+      ],
+      "outputs": [],
+      "stateMutability": "nonpayable"
+    },
+    {
+      "type": "function",
+      "name": "setWithdrawalClaimDelay",
+      "inputs": [
+        {
+          "name": "_delay",
+          "type": "uint256",
+          "internalType": "uint256"
+        }
+      ],
+      "outputs": [],
+      "stateMutability": "nonpayable"
+    },
+    {
+      "type": "function",
+      "name": "strategies",
+      "inputs": [
+        {
+          "name": "",
+          "type": "address",
+          "internalType": "address"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "isSupported",
+          "type": "bool",
+          "internalType": "bool"
+        },
+        {
+          "name": "_deprecated",
+          "type": "uint256",
+          "internalType": "uint256"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "strategistAddr",
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "",
+          "type": "address",
+          "internalType": "address"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "totalValue",
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "value",
+          "type": "uint256",
+          "internalType": "uint256"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "transferGovernance",
+      "inputs": [
+        {
+          "name": "_newGovernor",
+          "type": "address",
+          "internalType": "address"
+        }
+      ],
+      "outputs": [],
+      "stateMutability": "nonpayable"
+    },
+    {
+      "type": "function",
+      "name": "transferToken",
+      "inputs": [
+        {
+          "name": "_asset",
+          "type": "address",
+          "internalType": "address"
+        },
+        {
+          "name": "_amount",
+          "type": "uint256",
+          "internalType": "uint256"
+        }
+      ],
+      "outputs": [],
+      "stateMutability": "nonpayable"
+    },
+    {
+      "type": "function",
+      "name": "trusteeAddress",
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "",
+          "type": "address",
+          "internalType": "address"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "trusteeFeeBps",
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "",
+          "type": "uint256",
+          "internalType": "uint256"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "unpauseCapital",
+      "inputs": [],
+      "outputs": [],
+      "stateMutability": "nonpayable"
+    },
+    {
+      "type": "function",
+      "name": "unpauseRebase",
+      "inputs": [],
+      "outputs": [],
+      "stateMutability": "nonpayable"
+    },
+    {
+      "type": "function",
+      "name": "vaultBuffer",
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "",
+          "type": "uint256",
+          "internalType": "uint256"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "withdrawAllFromStrategies",
+      "inputs": [],
+      "outputs": [],
+      "stateMutability": "nonpayable"
+    },
+    {
+      "type": "function",
+      "name": "withdrawAllFromStrategy",
+      "inputs": [
+        {
+          "name": "_strategyAddr",
+          "type": "address",
+          "internalType": "address"
+        }
+      ],
+      "outputs": [],
+      "stateMutability": "nonpayable"
+    },
+    {
+      "type": "function",
+      "name": "withdrawFromStrategy",
+      "inputs": [
+        {
+          "name": "_strategyFromAddress",
+          "type": "address",
+          "internalType": "address"
+        },
+        {
+          "name": "_assets",
+          "type": "address[]",
+          "internalType": "address[]"
+        },
+        {
+          "name": "_amounts",
+          "type": "uint256[]",
+          "internalType": "uint256[]"
+        }
+      ],
+      "outputs": [],
+      "stateMutability": "nonpayable"
+    },
+    {
+      "type": "function",
+      "name": "withdrawalClaimDelay",
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "",
+          "type": "uint256",
+          "internalType": "uint256"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "withdrawalQueueMetadata",
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "queued",
+          "type": "uint128",
+          "internalType": "uint128"
+        },
+        {
+          "name": "claimable",
+          "type": "uint128",
+          "internalType": "uint128"
+        },
+        {
+          "name": "claimed",
+          "type": "uint128",
+          "internalType": "uint128"
+        },
+        {
+          "name": "nextWithdrawalIndex",
+          "type": "uint128",
+          "internalType": "uint128"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "withdrawalRequests",
+      "inputs": [
+        {
+          "name": "",
+          "type": "uint256",
+          "internalType": "uint256"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "withdrawer",
+          "type": "address",
+          "internalType": "address"
+        },
+        {
+          "name": "claimed",
+          "type": "bool",
+          "internalType": "bool"
+        },
+        {
+          "name": "timestamp",
+          "type": "uint40",
+          "internalType": "uint40"
+        },
+        {
+          "name": "amount",
+          "type": "uint128",
+          "internalType": "uint128"
+        },
+        {
+          "name": "queued",
+          "type": "uint128",
+          "internalType": "uint128"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "event",
+      "name": "AdminUpdated",
+      "inputs": [
+        {
+          "name": "newAdmin",
+          "type": "address",
+          "indexed": false,
+          "internalType": "address"
+        }
+      ],
+      "anonymous": false
+    },
+    {
+      "type": "event",
+      "name": "AllocateThresholdUpdated",
+      "inputs": [
+        {
+          "name": "_threshold",
+          "type": "uint256",
+          "indexed": false,
+          "internalType": "uint256"
+        }
+      ],
+      "anonymous": false
+    },
+    {
+      "type": "event",
+      "name": "AssetAllocated",
+      "inputs": [
+        {
+          "name": "_asset",
+          "type": "address",
+          "indexed": false,
+          "internalType": "address"
+        },
+        {
+          "name": "_strategy",
+          "type": "address",
+          "indexed": false,
+          "internalType": "address"
+        },
+        {
+          "name": "_amount",
+          "type": "uint256",
+          "indexed": false,
+          "internalType": "uint256"
+        }
+      ],
+      "anonymous": false
+    },
+    {
+      "type": "event",
+      "name": "CapitalPaused",
+      "inputs": [],
+      "anonymous": false
+    },
+    {
+      "type": "event",
+      "name": "CapitalUnpaused",
+      "inputs": [],
+      "anonymous": false
+    },
+    {
+      "type": "event",
+      "name": "DefaultStrategyUpdated",
+      "inputs": [
+        {
+          "name": "_strategy",
+          "type": "address",
+          "indexed": false,
+          "internalType": "address"
+        }
+      ],
+      "anonymous": false
+    },
+    {
+      "type": "event",
+      "name": "DripDurationChanged",
+      "inputs": [
+        {
+          "name": "dripDuration",
+          "type": "uint256",
+          "indexed": false,
+          "internalType": "uint256"
+        }
+      ],
+      "anonymous": false
+    },
+    {
+      "type": "event",
+      "name": "GovernorshipTransferred",
+      "inputs": [
+        {
+          "name": "previousGovernor",
+          "type": "address",
+          "indexed": true,
+          "internalType": "address"
+        },
+        {
+          "name": "newGovernor",
+          "type": "address",
+          "indexed": true,
+          "internalType": "address"
+        }
+      ],
+      "anonymous": false
+    },
+    {
+      "type": "event",
+      "name": "MaxSupplyDiffChanged",
+      "inputs": [
+        {
+          "name": "maxSupplyDiff",
+          "type": "uint256",
+          "indexed": false,
+          "internalType": "uint256"
+        }
+      ],
+      "anonymous": false
+    },
+    {
+      "type": "event",
+      "name": "Mint",
+      "inputs": [
+        {
+          "name": "_addr",
+          "type": "address",
+          "indexed": false,
+          "internalType": "address"
+        },
+        {
+          "name": "_value",
+          "type": "uint256",
+          "indexed": false,
+          "internalType": "uint256"
+        }
+      ],
+      "anonymous": false
+    },
+    {
+      "type": "event",
+      "name": "OperatorUpdated",
+      "inputs": [
+        {
+          "name": "newOperator",
+          "type": "address",
+          "indexed": false,
+          "internalType": "address"
+        }
+      ],
+      "anonymous": false
+    },
+    {
+      "type": "event",
+      "name": "PendingGovernorshipTransfer",
+      "inputs": [
+        {
+          "name": "previousGovernor",
+          "type": "address",
+          "indexed": true,
+          "internalType": "address"
+        },
+        {
+          "name": "newGovernor",
+          "type": "address",
+          "indexed": true,
+          "internalType": "address"
+        }
+      ],
+      "anonymous": false
+    },
+    {
+      "type": "event",
+      "name": "RebasePaused",
+      "inputs": [],
+      "anonymous": false
+    },
+    {
+      "type": "event",
+      "name": "RebasePerSecondMaxChanged",
+      "inputs": [
+        {
+          "name": "rebaseRatePerSecond",
+          "type": "uint256",
+          "indexed": false,
+          "internalType": "uint256"
+        }
+      ],
+      "anonymous": false
+    },
+    {
+      "type": "event",
+      "name": "RebaseUnpaused",
+      "inputs": [],
+      "anonymous": false
+    },
+    {
+      "type": "event",
+      "name": "Redeem",
+      "inputs": [
+        {
+          "name": "_addr",
+          "type": "address",
+          "indexed": false,
+          "internalType": "address"
+        },
+        {
+          "name": "_value",
+          "type": "uint256",
+          "indexed": false,
+          "internalType": "uint256"
+        }
+      ],
+      "anonymous": false
+    },
+    {
+      "type": "event",
+      "name": "StrategistUpdated",
+      "inputs": [
+        {
+          "name": "_address",
+          "type": "address",
+          "indexed": false,
+          "internalType": "address"
+        }
+      ],
+      "anonymous": false
+    },
+    {
+      "type": "event",
+      "name": "StrategyAddedToMintWhitelist",
+      "inputs": [
+        {
+          "name": "strategy",
+          "type": "address",
+          "indexed": true,
+          "internalType": "address"
+        }
+      ],
+      "anonymous": false
+    },
+    {
+      "type": "event",
+      "name": "StrategyApproved",
+      "inputs": [
+        {
+          "name": "_addr",
+          "type": "address",
+          "indexed": false,
+          "internalType": "address"
+        }
+      ],
+      "anonymous": false
+    },
+    {
+      "type": "event",
+      "name": "StrategyRemoved",
+      "inputs": [
+        {
+          "name": "_addr",
+          "type": "address",
+          "indexed": false,
+          "internalType": "address"
+        }
+      ],
+      "anonymous": false
+    },
+    {
+      "type": "event",
+      "name": "StrategyRemovedFromMintWhitelist",
+      "inputs": [
+        {
+          "name": "strategy",
+          "type": "address",
+          "indexed": true,
+          "internalType": "address"
+        }
+      ],
+      "anonymous": false
+    },
+    {
+      "type": "event",
+      "name": "TrusteeAddressChanged",
+      "inputs": [
+        {
+          "name": "_address",
+          "type": "address",
+          "indexed": false,
+          "internalType": "address"
+        }
+      ],
+      "anonymous": false
+    },
+    {
+      "type": "event",
+      "name": "TrusteeFeeBpsChanged",
+      "inputs": [
+        {
+          "name": "_basis",
+          "type": "uint256",
+          "indexed": false,
+          "internalType": "uint256"
+        }
+      ],
+      "anonymous": false
+    },
+    {
+      "type": "event",
+      "name": "VaultBufferUpdated",
+      "inputs": [
+        {
+          "name": "_vaultBuffer",
+          "type": "uint256",
+          "indexed": false,
+          "internalType": "uint256"
+        }
+      ],
+      "anonymous": false
+    },
+    {
+      "type": "event",
+      "name": "WithdrawalClaimDelayUpdated",
+      "inputs": [
+        {
+          "name": "_newDelay",
+          "type": "uint256",
+          "indexed": false,
+          "internalType": "uint256"
+        }
+      ],
+      "anonymous": false
+    },
+    {
+      "type": "event",
+      "name": "WithdrawalClaimable",
+      "inputs": [
+        {
+          "name": "_claimable",
+          "type": "uint256",
+          "indexed": false,
+          "internalType": "uint256"
+        },
+        {
+          "name": "_newClaimable",
+          "type": "uint256",
+          "indexed": false,
+          "internalType": "uint256"
+        }
+      ],
+      "anonymous": false
+    },
+    {
+      "type": "event",
+      "name": "WithdrawalClaimed",
+      "inputs": [
+        {
+          "name": "_withdrawer",
+          "type": "address",
+          "indexed": true,
+          "internalType": "address"
+        },
+        {
+          "name": "_requestId",
+          "type": "uint256",
+          "indexed": true,
+          "internalType": "uint256"
+        },
+        {
+          "name": "_amount",
+          "type": "uint256",
+          "indexed": false,
+          "internalType": "uint256"
+        }
+      ],
+      "anonymous": false
+    },
+    {
+      "type": "event",
+      "name": "WithdrawalRequested",
+      "inputs": [
+        {
+          "name": "_withdrawer",
+          "type": "address",
+          "indexed": true,
+          "internalType": "address"
+        },
+        {
+          "name": "_requestId",
+          "type": "uint256",
+          "indexed": true,
+          "internalType": "uint256"
+        },
+        {
+          "name": "_amount",
+          "type": "uint256",
+          "indexed": false,
+          "internalType": "uint256"
+        },
+        {
+          "name": "_queued",
+          "type": "uint256",
+          "indexed": false,
+          "internalType": "uint256"
+        }
+      ],
+      "anonymous": false
+    },
+    {
+      "type": "event",
+      "name": "YieldDistribution",
+      "inputs": [
+        {
+          "name": "_to",
+          "type": "address",
+          "indexed": false,
+          "internalType": "address"
+        },
+        {
+          "name": "_yield",
+          "type": "uint256",
+          "indexed": false,
+          "internalType": "uint256"
+        },
+        {
+          "name": "_fee",
+          "type": "uint256",
+          "indexed": false,
+          "internalType": "uint256"
+        }
+      ],
+      "anonymous": false
     }
   ],
   "storageLayout": {
     "storage": [
       {
-        "astId": 3835,
+        "astId": 47288,
         "contract": "contracts/vault/OUSDVault.sol:OUSDVault",
         "label": "initialized",
         "offset": 0,
@@ -1420,7 +1459,7 @@
         "type": "t_bool"
       },
       {
-        "astId": 3838,
+        "astId": 47291,
         "contract": "contracts/vault/OUSDVault.sol:OUSDVault",
         "label": "initializing",
         "offset": 1,
@@ -1428,15 +1467,15 @@
         "type": "t_bool"
       },
       {
-        "astId": 3878,
+        "astId": 47331,
         "contract": "contracts/vault/OUSDVault.sol:OUSDVault",
-        "label": "______gap",
+        "label": "__gap",
         "offset": 0,
         "slot": "1",
         "type": "t_array(t_uint256)50_storage"
       },
       {
-        "astId": 6586,
+        "astId": 50938,
         "contract": "contracts/vault/OUSDVault.sol:OUSDVault",
         "label": "_deprecated_assets",
         "offset": 0,
@@ -1444,7 +1483,7 @@
         "type": "t_uint256"
       },
       {
-        "astId": 6590,
+        "astId": 50942,
         "contract": "contracts/vault/OUSDVault.sol:OUSDVault",
         "label": "_deprecated_allAssets",
         "offset": 0,
@@ -1452,15 +1491,15 @@
         "type": "t_array(t_address)dyn_storage"
       },
       {
-        "astId": 6601,
+        "astId": 50953,
         "contract": "contracts/vault/OUSDVault.sol:OUSDVault",
         "label": "strategies",
         "offset": 0,
         "slot": "53",
-        "type": "t_mapping(t_address,t_struct(Strategy)6595_storage)"
+        "type": "t_mapping(t_address,t_struct(Strategy)50947_storage)"
       },
       {
-        "astId": 6605,
+        "astId": 50957,
         "contract": "contracts/vault/OUSDVault.sol:OUSDVault",
         "label": "allStrategies",
         "offset": 0,
@@ -1468,7 +1507,7 @@
         "type": "t_array(t_address)dyn_storage"
       },
       {
-        "astId": 6608,
+        "astId": 50960,
         "contract": "contracts/vault/OUSDVault.sol:OUSDVault",
         "label": "_deprecated_priceProvider",
         "offset": 0,
@@ -1476,7 +1515,7 @@
         "type": "t_address"
       },
       {
-        "astId": 6611,
+        "astId": 50963,
         "contract": "contracts/vault/OUSDVault.sol:OUSDVault",
         "label": "rebasePaused",
         "offset": 20,
@@ -1484,7 +1523,7 @@
         "type": "t_bool"
       },
       {
-        "astId": 6614,
+        "astId": 50966,
         "contract": "contracts/vault/OUSDVault.sol:OUSDVault",
         "label": "capitalPaused",
         "offset": 21,
@@ -1492,7 +1531,7 @@
         "type": "t_bool"
       },
       {
-        "astId": 6617,
+        "astId": 50969,
         "contract": "contracts/vault/OUSDVault.sol:OUSDVault",
         "label": "_deprecated_redeemFeeBps",
         "offset": 0,
@@ -1500,7 +1539,7 @@
         "type": "t_uint256"
       },
       {
-        "astId": 6620,
+        "astId": 50972,
         "contract": "contracts/vault/OUSDVault.sol:OUSDVault",
         "label": "vaultBuffer",
         "offset": 0,
@@ -1508,7 +1547,7 @@
         "type": "t_uint256"
       },
       {
-        "astId": 6623,
+        "astId": 50975,
         "contract": "contracts/vault/OUSDVault.sol:OUSDVault",
         "label": "autoAllocateThreshold",
         "offset": 0,
@@ -1516,7 +1555,7 @@
         "type": "t_uint256"
       },
       {
-        "astId": 6626,
+        "astId": 50978,
         "contract": "contracts/vault/OUSDVault.sol:OUSDVault",
         "label": "__deprecatedRebaseThreshold",
         "offset": 0,
@@ -1524,15 +1563,15 @@
         "type": "t_uint256"
       },
       {
-        "astId": 6630,
+        "astId": 50982,
         "contract": "contracts/vault/OUSDVault.sol:OUSDVault",
         "label": "oToken",
         "offset": 0,
         "slot": "60",
-        "type": "t_contract(OUSD)3775"
+        "type": "t_contract(OUSD)45255"
       },
       {
-        "astId": 6637,
+        "astId": 50989,
         "contract": "contracts/vault/OUSDVault.sol:OUSDVault",
         "label": "_deprecated_rebaseHooksAddr",
         "offset": 0,
@@ -1540,7 +1579,7 @@
         "type": "t_address"
       },
       {
-        "astId": 6644,
+        "astId": 50996,
         "contract": "contracts/vault/OUSDVault.sol:OUSDVault",
         "label": "_deprecated_uniswapAddr",
         "offset": 0,
@@ -1548,7 +1587,7 @@
         "type": "t_address"
       },
       {
-        "astId": 6651,
+        "astId": 51003,
         "contract": "contracts/vault/OUSDVault.sol:OUSDVault",
         "label": "strategistAddr",
         "offset": 0,
@@ -1556,7 +1595,7 @@
         "type": "t_address"
       },
       {
-        "astId": 6654,
+        "astId": 51006,
         "contract": "contracts/vault/OUSDVault.sol:OUSDVault",
         "label": "_deprecated_assetDefaultStrategies",
         "offset": 0,
@@ -1564,7 +1603,7 @@
         "type": "t_uint256"
       },
       {
-        "astId": 6657,
+        "astId": 51009,
         "contract": "contracts/vault/OUSDVault.sol:OUSDVault",
         "label": "maxSupplyDiff",
         "offset": 0,
@@ -1572,7 +1611,7 @@
         "type": "t_uint256"
       },
       {
-        "astId": 6660,
+        "astId": 51012,
         "contract": "contracts/vault/OUSDVault.sol:OUSDVault",
         "label": "trusteeAddress",
         "offset": 0,
@@ -1580,7 +1619,7 @@
         "type": "t_address"
       },
       {
-        "astId": 6663,
+        "astId": 51015,
         "contract": "contracts/vault/OUSDVault.sol:OUSDVault",
         "label": "trusteeFeeBps",
         "offset": 0,
@@ -1588,7 +1627,7 @@
         "type": "t_uint256"
       },
       {
-        "astId": 6667,
+        "astId": 51019,
         "contract": "contracts/vault/OUSDVault.sol:OUSDVault",
         "label": "_deprecated_swapTokens",
         "offset": 0,
@@ -1596,7 +1635,7 @@
         "type": "t_array(t_address)dyn_storage"
       },
       {
-        "astId": 6670,
+        "astId": 51022,
         "contract": "contracts/vault/OUSDVault.sol:OUSDVault",
         "label": "_deprecated_ousdMetaStrategy",
         "offset": 0,
@@ -1604,7 +1643,7 @@
         "type": "t_address"
       },
       {
-        "astId": 6673,
+        "astId": 51025,
         "contract": "contracts/vault/OUSDVault.sol:OUSDVault",
         "label": "_deprecated_netOusdMintedForStrategy",
         "offset": 0,
@@ -1612,7 +1651,7 @@
         "type": "t_int256"
       },
       {
-        "astId": 6676,
+        "astId": 51028,
         "contract": "contracts/vault/OUSDVault.sol:OUSDVault",
         "label": "_deprecated_netOusdMintForStrategyThreshold",
         "offset": 0,
@@ -1620,7 +1659,7 @@
         "type": "t_uint256"
       },
       {
-        "astId": 6678,
+        "astId": 51030,
         "contract": "contracts/vault/OUSDVault.sol:OUSDVault",
         "label": "_deprecated_swapConfig",
         "offset": 0,
@@ -1628,7 +1667,7 @@
         "type": "t_uint256"
       },
       {
-        "astId": 6682,
+        "astId": 51034,
         "contract": "contracts/vault/OUSDVault.sol:OUSDVault",
         "label": "isMintWhitelistedStrategy",
         "offset": 0,
@@ -1636,7 +1675,7 @@
         "type": "t_mapping(t_address,t_bool)"
       },
       {
-        "astId": 6685,
+        "astId": 51037,
         "contract": "contracts/vault/OUSDVault.sol:OUSDVault",
         "label": "_deprecated_dripper",
         "offset": 0,
@@ -1644,23 +1683,23 @@
         "type": "t_address"
       },
       {
-        "astId": 6699,
+        "astId": 51051,
         "contract": "contracts/vault/OUSDVault.sol:OUSDVault",
         "label": "withdrawalQueueMetadata",
         "offset": 0,
         "slot": "75",
-        "type": "t_struct(WithdrawalQueueMetadata)6695_storage"
+        "type": "t_struct(WithdrawalQueueMetadata)51047_storage"
       },
       {
-        "astId": 6716,
+        "astId": 51068,
         "contract": "contracts/vault/OUSDVault.sol:OUSDVault",
         "label": "withdrawalRequests",
         "offset": 0,
         "slot": "77",
-        "type": "t_mapping(t_uint256,t_struct(WithdrawalRequest)6710_storage)"
+        "type": "t_mapping(t_uint256,t_struct(WithdrawalRequest)51062_storage)"
       },
       {
-        "astId": 6719,
+        "astId": 51071,
         "contract": "contracts/vault/OUSDVault.sol:OUSDVault",
         "label": "withdrawalClaimDelay",
         "offset": 0,
@@ -1668,7 +1707,7 @@
         "type": "t_uint256"
       },
       {
-        "astId": 6722,
+        "astId": 51074,
         "contract": "contracts/vault/OUSDVault.sol:OUSDVault",
         "label": "lastRebase",
         "offset": 0,
@@ -1676,7 +1715,7 @@
         "type": "t_uint64"
       },
       {
-        "astId": 6725,
+        "astId": 51077,
         "contract": "contracts/vault/OUSDVault.sol:OUSDVault",
         "label": "dripDuration",
         "offset": 8,
@@ -1684,7 +1723,7 @@
         "type": "t_uint64"
       },
       {
-        "astId": 6728,
+        "astId": 51080,
         "contract": "contracts/vault/OUSDVault.sol:OUSDVault",
         "label": "rebasePerSecondMax",
         "offset": 16,
@@ -1692,7 +1731,7 @@
         "type": "t_uint64"
       },
       {
-        "astId": 6731,
+        "astId": 51083,
         "contract": "contracts/vault/OUSDVault.sol:OUSDVault",
         "label": "rebasePerSecondTarget",
         "offset": 24,
@@ -1700,7 +1739,7 @@
         "type": "t_uint64"
       },
       {
-        "astId": 6745,
+        "astId": 51097,
         "contract": "contracts/vault/OUSDVault.sol:OUSDVault",
         "label": "defaultStrategy",
         "offset": 0,
@@ -1708,7 +1747,7 @@
         "type": "t_address"
       },
       {
-        "astId": 6748,
+        "astId": 51100,
         "contract": "contracts/vault/OUSDVault.sol:OUSDVault",
         "label": "operatorAddr",
         "offset": 0,
@@ -1716,15 +1755,23 @@
         "type": "t_address"
       },
       {
-        "astId": 6752,
+        "astId": 51103,
+        "contract": "contracts/vault/OUSDVault.sol:OUSDVault",
+        "label": "adminAddr",
+        "offset": 0,
+        "slot": "82",
+        "type": "t_address"
+      },
+      {
+        "astId": 51107,
         "contract": "contracts/vault/OUSDVault.sol:OUSDVault",
         "label": "__gap",
         "offset": 0,
-        "slot": "82",
-        "type": "t_array(t_uint256)41_storage"
+        "slot": "83",
+        "type": "t_array(t_uint256)40_storage"
       },
       {
-        "astId": 6755,
+        "astId": 51110,
         "contract": "contracts/vault/OUSDVault.sol:OUSDVault",
         "label": "_deprecated_wethAssetIndex",
         "offset": 0,
@@ -1744,10 +1791,10 @@
         "numberOfBytes": "32",
         "base": "t_address"
       },
-      "t_array(t_uint256)41_storage": {
+      "t_array(t_uint256)40_storage": {
         "encoding": "inplace",
-        "label": "uint256[41]",
-        "numberOfBytes": "1312",
+        "label": "uint256[40]",
+        "numberOfBytes": "1280",
         "base": "t_uint256"
       },
       "t_array(t_uint256)50_storage": {
@@ -1761,7 +1808,7 @@
         "label": "bool",
         "numberOfBytes": "1"
       },
-      "t_contract(OUSD)3775": {
+      "t_contract(OUSD)45255": {
         "encoding": "inplace",
         "label": "contract OUSD",
         "numberOfBytes": "20"
@@ -1778,27 +1825,27 @@
         "numberOfBytes": "32",
         "value": "t_bool"
       },
-      "t_mapping(t_address,t_struct(Strategy)6595_storage)": {
+      "t_mapping(t_address,t_struct(Strategy)50947_storage)": {
         "encoding": "mapping",
         "key": "t_address",
         "label": "mapping(address => struct VaultStorage.Strategy)",
         "numberOfBytes": "32",
-        "value": "t_struct(Strategy)6595_storage"
+        "value": "t_struct(Strategy)50947_storage"
       },
-      "t_mapping(t_uint256,t_struct(WithdrawalRequest)6710_storage)": {
+      "t_mapping(t_uint256,t_struct(WithdrawalRequest)51062_storage)": {
         "encoding": "mapping",
         "key": "t_uint256",
         "label": "mapping(uint256 => struct VaultStorage.WithdrawalRequest)",
         "numberOfBytes": "32",
-        "value": "t_struct(WithdrawalRequest)6710_storage"
+        "value": "t_struct(WithdrawalRequest)51062_storage"
       },
-      "t_struct(Strategy)6595_storage": {
+      "t_struct(Strategy)50947_storage": {
         "encoding": "inplace",
         "label": "struct VaultStorage.Strategy",
         "numberOfBytes": "64",
         "members": [
           {
-            "astId": 6592,
+            "astId": 50944,
             "contract": "contracts/vault/OUSDVault.sol:OUSDVault",
             "label": "isSupported",
             "offset": 0,
@@ -1806,7 +1853,7 @@
             "type": "t_bool"
           },
           {
-            "astId": 6594,
+            "astId": 50946,
             "contract": "contracts/vault/OUSDVault.sol:OUSDVault",
             "label": "_deprecated",
             "offset": 0,
@@ -1815,13 +1862,13 @@
           }
         ]
       },
-      "t_struct(WithdrawalQueueMetadata)6695_storage": {
+      "t_struct(WithdrawalQueueMetadata)51047_storage": {
         "encoding": "inplace",
         "label": "struct VaultStorage.WithdrawalQueueMetadata",
         "numberOfBytes": "64",
         "members": [
           {
-            "astId": 6688,
+            "astId": 51040,
             "contract": "contracts/vault/OUSDVault.sol:OUSDVault",
             "label": "queued",
             "offset": 0,
@@ -1829,7 +1876,7 @@
             "type": "t_uint128"
           },
           {
-            "astId": 6690,
+            "astId": 51042,
             "contract": "contracts/vault/OUSDVault.sol:OUSDVault",
             "label": "claimable",
             "offset": 16,
@@ -1837,7 +1884,7 @@
             "type": "t_uint128"
           },
           {
-            "astId": 6692,
+            "astId": 51044,
             "contract": "contracts/vault/OUSDVault.sol:OUSDVault",
             "label": "claimed",
             "offset": 0,
@@ -1845,7 +1892,7 @@
             "type": "t_uint128"
           },
           {
-            "astId": 6694,
+            "astId": 51046,
             "contract": "contracts/vault/OUSDVault.sol:OUSDVault",
             "label": "nextWithdrawalIndex",
             "offset": 16,
@@ -1854,13 +1901,13 @@
           }
         ]
       },
-      "t_struct(WithdrawalRequest)6710_storage": {
+      "t_struct(WithdrawalRequest)51062_storage": {
         "encoding": "inplace",
         "label": "struct VaultStorage.WithdrawalRequest",
         "numberOfBytes": "64",
         "members": [
           {
-            "astId": 6701,
+            "astId": 51053,
             "contract": "contracts/vault/OUSDVault.sol:OUSDVault",
             "label": "withdrawer",
             "offset": 0,
@@ -1868,7 +1915,7 @@
             "type": "t_address"
           },
           {
-            "astId": 6703,
+            "astId": 51055,
             "contract": "contracts/vault/OUSDVault.sol:OUSDVault",
             "label": "claimed",
             "offset": 20,
@@ -1876,7 +1923,7 @@
             "type": "t_bool"
           },
           {
-            "astId": 6705,
+            "astId": 51057,
             "contract": "contracts/vault/OUSDVault.sol:OUSDVault",
             "label": "timestamp",
             "offset": 21,
@@ -1884,7 +1931,7 @@
             "type": "t_uint40"
           },
           {
-            "astId": 6707,
+            "astId": 51059,
             "contract": "contracts/vault/OUSDVault.sol:OUSDVault",
             "label": "amount",
             "offset": 0,
@@ -1892,7 +1939,7 @@
             "type": "t_uint128"
           },
           {
-            "astId": 6709,
+            "astId": 51061,
             "contract": "contracts/vault/OUSDVault.sol:OUSDVault",
             "label": "queued",
             "offset": 16,
