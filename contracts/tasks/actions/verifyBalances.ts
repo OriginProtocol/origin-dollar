@@ -1,4 +1,5 @@
 import { types, action } from "../lib/action";
+import { mainnetGasPriceOverrides } from "../lib/mainnetGasPrice";
 
 const { verifyBalances } = require("../beacon");
 
@@ -7,6 +8,12 @@ action({
   chains: [1],
   description: "Verify validator balances on the Beacon chain",
   params: (t) => {
+    t.addOptionalParam(
+      "maxGasPrice",
+      "Maximum Ethereum gas price in whole gwei",
+      5,
+      types.int
+    );
     t.addOptionalParam(
       "slot",
       "The slot snapBalances was executed. Default: last balances snapshot",
@@ -50,7 +57,11 @@ action({
       types.string
     );
   },
-  run: async ({ signer, args }) => {
-    await verifyBalances({ ...args, signer });
+  run: async ({ signer, log, args }) => {
+    await verifyBalances({
+      ...args,
+      signer,
+      getTxOverrides: () => mainnetGasPriceOverrides(args.maxGasPrice, log),
+    });
   },
 });

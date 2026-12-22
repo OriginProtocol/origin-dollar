@@ -1,5 +1,8 @@
-import { types } from "../lib/action";
-import { action } from "../lib/action";
+import { action, types } from "../lib/action";
+import {
+  DEFAULT_MAX_GAS_PRICE_GWEI,
+  mainnetGasPriceOverrides,
+} from "../lib/mainnetGasPrice";
 import { manageMerklBribes } from "../merklPoolBooster";
 
 action({
@@ -9,13 +12,19 @@ action({
   chains: [1, 8453],
   params: (t) => {
     t.addOptionalParam(
+      "maxGasPrice",
+      "Maximum gas price in whole gwei, for Ethereum mainnet only",
+      DEFAULT_MAX_GAS_PRICE_GWEI,
+      types.int
+    );
+    t.addOptionalParam(
       "exclusionList",
       "Comma-separated list of pool booster addresses to exclude",
       "",
       types.string
     );
   },
-  run: async ({ signer, log, args }) => {
+  run: async ({ signer, chainId, log, args }) => {
     const exclusionList = args.exclusionList
       ? args.exclusionList.split(",").map((s: string) => s.trim())
       : [];
@@ -27,6 +36,10 @@ action({
       provider: signer.provider!,
       signer,
       exclusionList,
+      getTxOverrides:
+        chainId === 1
+          ? () => mainnetGasPriceOverrides(args.maxGasPrice, log)
+          : undefined,
     });
   },
 });

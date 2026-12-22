@@ -27,6 +27,7 @@
 | `utils/logger` | 7 | eth, sonic, hyper, base, arb, plume, hoodi |
 | `tasks/lib/contracts` | 6 | eth, sonic, hyper, base, plume, hoodi |
 | `utils/txLogger` | 6 | eth, sonic, hyper, base, plume, hoodi |
+| `tasks/lib/mainnetGasPrice` | 5 | eth, sonic, hyper, base, plume |
 | `utils/addresses` | 5 | eth, hyper, base, arb, hoodi |
 | `tasks/lib/signer` | 4 | eth, base, arb, hoodi |
 | `utils/regex` | 4 | eth, base, arb, hoodi |

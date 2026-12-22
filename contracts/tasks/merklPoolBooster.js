@@ -27,12 +27,14 @@ function resolveModuleAddress(chainId) {
  * @param {ethers.providers.Provider} options.provider
  * @param {string[]} options.exclusionList - addresses to exclude from bribing
  * @param {string} [options.moduleAddress] - override module address (optional)
+ * @param {() => Promise<ethers.Overrides | undefined>} [options.getTxOverrides] - supplies transaction overrides or skips submission
  */
 async function manageMerklBribes({
   signer,
   provider,
   exclusionList = [],
   moduleAddress,
+  getTxOverrides,
 }) {
   const { chainId } = await provider.getNetwork();
 
@@ -54,8 +56,11 @@ async function manageMerklBribes({
   const poolBoosterCount = await factory.poolBoosterLength();
   log(`Pool booster count: ${poolBoosterCount.toString()}`);
 
+  const txOverrides = getTxOverrides ? await getTxOverrides() : {};
+  if (!txOverrides) return;
+
   log(`\n--- Calling bribeAll on MerklPoolBoosterBribesModule ---`);
-  const tx = await bribesModule.bribeAll(exclusionList);
+  const tx = await bribesModule.bribeAll(exclusionList, txOverrides);
   const receipt = await logTxDetails(tx, "bribeAll");
 
   if (receipt.status !== 1) {

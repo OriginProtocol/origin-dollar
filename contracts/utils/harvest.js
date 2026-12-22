@@ -34,7 +34,7 @@ const harvestMorphoStrategies = async (signer) => {
   }
 };
 
-const claimStrategyRewards = async (signer) => {
+const claimStrategyRewards = async (signer, txOverrides = {}) => {
   log("Invoking claim from safe module");
   const safeModule = new ethers.Contract(
     addresses.mainnet.ClaimStrategyRewardsSafeModule,
@@ -43,6 +43,7 @@ const claimStrategyRewards = async (signer) => {
   );
 
   const safeModuleTx = await safeModule.connect(signer).claimRewards(true, {
+    ...txOverrides,
     gasLimit: 2500000,
   });
   await logTxDetails(safeModuleTx, `claimRewards`);

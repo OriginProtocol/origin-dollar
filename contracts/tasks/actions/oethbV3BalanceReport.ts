@@ -1,5 +1,9 @@
 import { ethers } from "ethers";
-import { action } from "../lib/action";
+import { action, types } from "../lib/action";
+import {
+  DEFAULT_MAX_GAS_PRICE_GWEI,
+  mainnetGasPriceOverrides,
+} from "../lib/mainnetGasPrice";
 import {
   ADAPTER_ABI,
   MASTER_ABI,
@@ -37,6 +41,12 @@ action({
     "Send an OETHb V3 Remote balance report to Master on Base, topping up Remote's CCIP fee pool",
   chains: [1],
   params: (t) => {
+    t.addOptionalParam(
+      "maxGasPrice",
+      "Maximum Ethereum gas price in whole gwei",
+      DEFAULT_MAX_GAS_PRICE_GWEI,
+      types.int
+    );
     t.addFlag("dryrun", "Simulate without broadcasting");
   },
   run: async ({ signer, args, log }) => {
@@ -129,7 +139,14 @@ action({
       log.info("Dry run: report simulation succeeded, not broadcasting");
       return;
     }
-    const tx = await remote.sendBalanceReport({ value, gasLimit: GAS_LIMIT });
+    const fees = await mainnetGasPriceOverrides(args.maxGasPrice, log);
+    if (!fees) return;
+
+    const tx = await remote.sendBalanceReport({
+      ...fees,
+      value,
+      gasLimit: GAS_LIMIT,
+    });
     await logTxDetails(tx, "sendBalanceReport on OETHb V3 Remote");
     const poolAfter = await provider.getBalance(remoteAddr);
     log.info(`Remote pool after ${fmt(poolAfter)} ETH`);
