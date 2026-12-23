@@ -183,6 +183,7 @@ Signed with the dedicated Hoodi KMS key (`HOODI_KMS_RELAYER_ID`); Hoodi never fa
 | `stakeValidator`                   | Stake strategy WETH with a new or previously verified Hoodi validator                                 |
 | `withdrawValidator`                | Request a partial withdrawal or full exit from a Hoodi validator                                      |
 | `upgradeHoodiBeaconProofRouter`    | Upgrade the staking strategy to the `--implementation` deployed by `002_FixBeaconProofForkRouter`     |
+| `sendHoodiTransaction`            | Send a manual transaction with `--to`, `--data` and optional `--value` (ETH)                             |
 
 In Talos, select `deposit_to_hoodi_staking_strategy` or
 `withdraw_from_hoodi_staking_strategy`. Edit the stored command to include one
@@ -218,6 +219,18 @@ selected up to the Glamsterdam activation timestamp, that the router reverts
 one second after activation, and that it switches to a distinct Gloas verifier
 one epoch after activation. The upgrade calls `assertNoPendingDeposits()` and is safe
 to retry.
+
+`sendHoodiTransaction` accepts an address and ABI-encoded calldata, estimates
+gas as the Hoodi relayer before sending, and waits for confirmation. The
+optional `--value` is a decimal ETH amount and `--dryrun` estimates gas without
+broadcasting. Keep the launcher disabled and use Run now for individual
+transactions. For example, to reset the fresh strategy's first-deposit flag:
+
+```bash
+pnpm exec tsx tasks/run.ts sendHoodiTransaction --network hoodi \
+  --to 0x0E51B3272e5a8ed70fFb3b992a2d715D211BF837 \
+  --data "$(cast calldata 'resetFirstDeposit()')"
+```
 
 ### CoW harvester parameters
 
