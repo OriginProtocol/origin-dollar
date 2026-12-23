@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 pragma solidity ^0.8.0;
 
+import { IBeaconProofsDeposits } from "../IBeaconProofsDeposits.sol";
 import { CompoundingBalanceProofs } from "./CompoundingStakingTypes.sol";
 import { CompoundingValidatorState } from "./CompoundingStakingTypes.sol";
 import { CompoundingValidatorStakeData } from "./CompoundingStakingTypes.sol";
@@ -131,6 +132,8 @@ interface ICompoundingStakingStrategy {
 
     function setRegistrator(address _address) external;
 
+    function assertNoPendingDeposits() external view;
+
     function pause() external;
 
     function paused() external view returns (bool);
@@ -156,6 +159,17 @@ interface ICompoundingStakingStrategy {
         bytes32 pubKeyHash,
         bytes32 withdrawalCredentials,
         bytes calldata validatorFieldsProof
+    ) external;
+
+    function canonicalPendingDepositRoots(bytes32 depositId)
+        external
+        view
+        returns (bytes32);
+
+    function verifyDepositSlot(
+        bytes32 depositId,
+        uint64 timestamp,
+        IBeaconProofsDeposits.DepositSlotProof calldata proof
     ) external;
 
     function verifyDeposit(
@@ -194,8 +208,8 @@ interface ICompoundingStakingStrategy {
             bytes32 pubKeyHash,
             uint64 depositAmount,
             uint64 depositSlot,
-            bool isVerified,
-            uint40 validatorIndex
+            uint32 depositIndex,
+            uint8 status
         );
 
     function snappedBalance()

@@ -6,7 +6,7 @@ const {
 const { env } = require("./env");
 const { execute, executeOnFork, proposal, governors } = require("./governance");
 const addresses = require("../utils/addresses");
-const { getNetworkName } = require("./lib/network");
+const { getNetworkName, getProvider } = require("./lib/network");
 const { signMessage } = require("./crypto");
 const { advanceBlocks } = require("./block");
 const { getSigner } = require("../utils/signers");
@@ -79,6 +79,7 @@ const {
   getValidators,
   verifyValidator,
   verifyDeposit,
+  verifyBalances,
 } = require("./beacon");
 const {
   calcDepositRoot,
@@ -1269,6 +1270,12 @@ subtask("verifyValidator", "Verify a validator on the Beacon chain")
     undefined,
     types.string
   )
+  .addOptionalParam(
+    "beaconFork",
+    "Beacon SSZ fork to use for proof generation: auto, legacy, or gloas",
+    "auto",
+    types.string
+  )
   .setAction(async (taskArgs) => {
     const signer = await getSigner();
     await verifyValidator({ ...taskArgs, signer });
@@ -1307,6 +1314,12 @@ subtask("verifyDeposit", "Verify a deposit on the Beacon chain")
     "Override the validator with the index of a test validator. Used when generating proofs for unit tests.",
     undefined,
     types.int
+  )
+  .addOptionalParam(
+    "beaconFork",
+    "Beacon SSZ fork to use for proof generation: auto, legacy, or gloas",
+    "auto",
+    types.string
   )
   .setAction(async (taskArgs) => {
     const signer = await getSigner();
@@ -1444,6 +1457,56 @@ subtask(
   "Takes a snapshot of the staking strategy's balance"
 ).setAction(snapBalances);
 task("snapBalances").setAction(async (_, __, runSuper) => {
+  return runSuper();
+});
+
+subtask("verifyBalances", "Verify validator balances on the Beacon chain")
+  .addOptionalParam(
+    "slot",
+    "Beacon slot to prove. Default: last balances snapshot",
+    undefined,
+    types.int
+  )
+  .addOptionalParam(
+    "indexes",
+    "Comma separated list of validator indexes. Default: strategy's active validators",
+    undefined,
+    types.string
+  )
+  .addOptionalParam(
+    "deposits",
+    "Comma separated list of pending deposit indexes for generating unit test data",
+    undefined,
+    types.string
+  )
+  .addFlag("dryrun", "Generate proofs without sending transactions")
+  .addFlag("test", "Generate unit test data")
+  .addOptionalParam(
+    "overIds",
+    "Comma separated list of validator IDs to override balances",
+    "",
+    types.string
+  )
+  .addOptionalParam(
+    "overBals",
+    "Comma separated list of validator balances to override",
+    "",
+    types.string
+  )
+  .addOptionalParam(
+    "beaconFork",
+    "Beacon SSZ fork to use for proof generation: auto, legacy, or gloas",
+    "auto",
+    types.string
+  )
+  .setAction(async (taskArgs) => {
+    const signer =
+      taskArgs.dryrun || taskArgs.test
+        ? { provider: getProvider() }
+        : await getSigner();
+    await verifyBalances({ ...taskArgs, signer });
+  });
+task("verifyBalances").setAction(async (_, __, runSuper) => {
   return runSuper();
 });
 

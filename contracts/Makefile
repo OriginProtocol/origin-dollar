@@ -45,7 +45,7 @@ SOLC            := 0.8.28
 # Foundry release used by `make install` and by CI. CI reads FOUNDRY, SOLAR and SOLC from this file
 # (.github/actions/setup), so bump them here. SOLC is also pinned as `solc_version` in foundry.toml, which
 # bare forge commands use, including `forge inspect` in the deploy-time storage check: bump both together.
-FOUNDRY         := v1.10.1
+FOUNDRY         := v1.11.0
 
 # Fail fast if the two solc pins drift apart (the storage check would then build with another compiler).
 FOUNDRY_TOML_SOLC := $(shell sed -nE 's/^solc_version[[:space:]]*=[[:space:]]*"([^"]*)".*/\1/p' $(dir $(lastword $(MAKEFILE_LIST)))foundry.toml)
@@ -230,6 +230,11 @@ deploy-hyperevm:
 	$(CLEAR_BROADCAST)/999
 	@forge script $(DEPLOY_SCRIPT) --use $(SOLC) --rpc-url $(HYPEREVM_PROVIDER_URL) $(DEPLOY_BASE) --verify -vvvv; rc=$$?; $(DESCRIPTORS) --chain-id 999 || exit 1; exit $$rc
 
+deploy-hoodi:
+	$(build-solc)
+	$(CLEAR_BROADCAST)/560048
+	@forge script $(DEPLOY_SCRIPT) --use $(SOLC) --rpc-url $(HOODI_PROVIDER_URL) $(DEPLOY_BASE) --verify -vvvv; rc=$$?; $(DESCRIPTORS) --chain-id 560048 || exit 1; exit $$rc
+
 deploy-local:
 	$(build-solc)
 	@forge script $(DEPLOY_SCRIPT) --use $(SOLC) --rpc-url $(LOCAL_URL) $(DEPLOY_BASE) -vvvv
@@ -243,7 +248,7 @@ deploy-local:
 #   make simulate                -> simulate on mainnet (default)
 #   make simulate NETWORK=base   -> simulate on base
 NETWORK ?= mainnet
-RPC_URL = $(if $(filter base,$(NETWORK)),$(BASE_PROVIDER_URL),$(if $(filter hyperevm,$(NETWORK)),$(HYPEREVM_PROVIDER_URL),$(MAINNET_PROVIDER_URL)))
+RPC_URL = $(if $(filter hoodi,$(NETWORK)),$(HOODI_PROVIDER_URL),$(if $(filter base,$(NETWORK)),$(BASE_PROVIDER_URL),$(if $(filter hyperevm,$(NETWORK)),$(HYPEREVM_PROVIDER_URL),$(MAINNET_PROVIDER_URL))))
 
 simulate:
 	$(build-solc)
@@ -341,5 +346,5 @@ lint-imports: lint-forge
 
 .PHONY: test test-base test-unit test-fork test-fork-% test-smoke test-smoke-% \
         coverage coverage-html gas snapshot build build-% \
-        deploy-mainnet deploy-base deploy-hyperevm deploy-local simulate \
+        deploy-mainnet deploy-base deploy-hyperevm deploy-hoodi deploy-local simulate \
         match clean clean-all install update-fork-blocks frame lint-forge lint-imports

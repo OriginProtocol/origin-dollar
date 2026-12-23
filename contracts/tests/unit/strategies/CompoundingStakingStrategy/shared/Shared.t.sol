@@ -7,6 +7,7 @@ import {Base} from "tests/Base.t.sol";
 // --- Test utilities
 import {Proxies} from "tests/utils/artifacts/Proxies.sol";
 import {Strategies} from "tests/utils/artifacts/Strategies.sol";
+import {Beacon} from "tests/utils/artifacts/Beacon.sol";
 import {Tokens} from "tests/utils/artifacts/Tokens.sol";
 import {Vaults} from "tests/utils/artifacts/Vaults.sol";
 
@@ -25,6 +26,9 @@ import {
 import {CompoundingStakingStrategyView} from "contracts/strategies/NativeStaking/CompoundingStakingView.sol";
 import {ICompoundingStakingStrategy} from "contracts/interfaces/strategies/ICompoundingStakingStrategy.sol";
 import {IOToken} from "contracts/interfaces/IOToken.sol";
+import {IBeaconProofs} from "contracts/interfaces/IBeaconProofs.sol";
+import {IBeaconProofsDeposits} from "contracts/interfaces/IBeaconProofsDeposits.sol";
+import {IBeaconProofsForkRouter} from "contracts/interfaces/IBeaconProofsForkRouter.sol";
 import {IProxy} from "contracts/interfaces/IProxy.sol";
 import {IVault} from "contracts/interfaces/IVault.sol";
 import {MockBeaconProofs} from "contracts/mocks/beacon/MockBeaconProofs.sol";
@@ -45,6 +49,8 @@ abstract contract Unit_CompoundingStakingStrategy_Shared_Test is Base {
     MockDAI internal unsupportedToken;
     MockDepositContract internal mockDepositContract;
     MockBeaconProofs internal mockBeaconProofs;
+    IBeaconProofs internal beaconProofsRouter;
+    bool internal mockDepositSlots = true;
     IOToken internal oeth;
     IVault internal oethVault;
     IProxy internal oethProxy;
@@ -143,7 +149,20 @@ abstract contract Unit_CompoundingStakingStrategy_Shared_Test is Base {
         mockWeth = new MockWETH();
         unsupportedToken = new MockDAI();
         mockDepositContract = new MockDepositContract();
-        address beaconProofsAddress = _deployBeaconProofs();
+        address legacyBeaconProofs = _deployBeaconProofs();
+        // Unit fixtures use a test verifier for both proof formats. The fork-aware
+        // suite separately exercises the real Gloas and Fulu verifiers.
+        beaconProofsRouter = IBeaconProofs(
+            vm.deployCode(
+                Beacon.FORK_ROUTER,
+                abi.encode(
+                    legacyBeaconProofs,
+                    legacyBeaconProofs,
+                    BEACON_GENESIS_TIMESTAMP + SLOT_DURATION,
+                    BEACON_GENESIS_TIMESTAMP
+                )
+            )
+        );
 
         // Deploy and etch MockBeaconRoots at EIP-4788 address
         mockBeaconRootsContract = new MockBeaconRoots();
@@ -189,7 +208,7 @@ abstract contract Unit_CompoundingStakingStrategy_Shared_Test is Base {
         vm.stopPrank();
 
         // Deploy CompoundingStakingStrategy
-        compoundingStakingStrategy = ICompoundingStakingStrategy(_deployStrategy(beaconProofsAddress));
+        compoundingStakingStrategy = ICompoundingStakingStrategy(_deployStrategy(address(beaconProofsRouter)));
 
         // Set governor via storage slot (constructor sets it to address(0))
         vm.store(address(compoundingStakingStrategy), GOVERNOR_SLOT, bytes32(uint256(uint160(governor))));
@@ -302,6 +321,24 @@ abstract contract Unit_CompoundingStakingStrategy_Shared_Test is Base {
         // Get the pending deposit root
         uint256 listLen = compoundingStakingStrategy.depositListLength();
         pendingDepositRoot = compoundingStakingStrategy.depositList(listLen - 1);
+        if (mockDepositSlots) _confirmMockDeposit(pendingDepositRoot);
+    }
+
+    /// @dev Confirm a deposit using the unit fixture's mocked deposit slot verifier.
+    function _confirmMockDeposit(bytes32 depositId) internal {
+        (,, uint64 slot,,) = compoundingStakingStrategy.deposits(depositId);
+        IBeaconProofsDeposits.DepositSlotProof memory proof;
+        proof.childHeader.slot = slot + 1;
+        uint64 timestamp = _calcNextBlockTimestamp(proof.childHeader.slot);
+        address verifier = address(IBeaconProofsForkRouter(address(beaconProofsRouter)).verifierForTimestamp(timestamp));
+        vm.mockCall(
+            verifier, abi.encodeWithSelector(IBeaconProofsDeposits.verifyDepositSlot.selector), abi.encode(depositId)
+        );
+        compoundingStakingStrategy.verifyDepositSlot(depositId, timestamp, proof);
+    }
+
+    function _confirmLastMockDeposit() internal {
+        _confirmMockDeposit(compoundingStakingStrategy.depositList(compoundingStakingStrategy.depositListLength() - 1));
     }
 
     /// @dev Stake the first deposit

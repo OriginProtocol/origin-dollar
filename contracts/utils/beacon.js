@@ -18,6 +18,13 @@ const esmImport = new Function("specifier", "return import(specifier)");
 
 const SLOTS_PER_EPOCH = 32;
 const BEACON_STATE_FETCH_TIMEOUT_MS = 15 * 60 * 1000;
+const BEACON_FORK_AUTO = "auto";
+const BEACON_FORK_ALIASES = {
+  glamsterdam: "gloas",
+  postglamsterdam: "gloas",
+  preglamsterdam: "legacy",
+  legacy: "legacy",
+};
 const normalizeValidatorResponse = ({ index, balance, status, validator }) => ({
   index: Number(index),
   validatorindex: Number(index),
@@ -92,14 +99,44 @@ const getBeaconBlockRoot = async (blockId = "head") => {
  * Gets the full beacon chain data for a given slot, root or "head".
  * @param {string|number} [slot=head] - The slot to get the beacon block for. Can be "head", a slot number or a beacon block root.
  */
-const getBeaconBlock = async (slot = "head", networkName = "mainnet") => {
+const normalizeBeaconFork = (beaconFork) => {
+  if (!beaconFork || beaconFork === BEACON_FORK_AUTO) {
+    return undefined;
+  }
+
+  const normalized = String(beaconFork).toLowerCase().replace(/[-_]/g, "");
+  return BEACON_FORK_ALIASES[normalized] ?? normalized;
+};
+
+const assertGloasProgressiveSsz = async () => {
+  const { ssz } = await esmImport("@lodestar/types");
+  const fields = ssz.gloas?.BeaconState?.fields;
+  const progressiveFields = ["validators", "balances", "pendingDeposits"];
+
+  for (const field of progressiveFields) {
+    const typeName = fields?.[field]?.constructor?.name || "";
+    if (!typeName.includes("Progressive")) {
+      throw new Error(
+        `@lodestar/types does not expose EIP-7688 Progressive SSZ for gloas BeaconState.${field}. Found ${
+          typeName || "unknown"
+        }.`
+      );
+    }
+  }
+};
+
+const getBeaconBlockView = async (
+  slot = "head",
+  beaconFork = BEACON_FORK_AUTO
+) => {
   const client = await configClient();
 
-  const { ssz } = await import("@lodestar/types");
+  const { ssz } = await esmImport("@lodestar/types");
 
   // Get the beacon block for the slot from the beacon node.
   log(`Fetching block for slot ${slot} from the beacon node`);
   const blockRes = await client.beacon.getBlockV2({ blockId: slot });
+  if (blockRes.status === 404) return null;
   if (!blockRes.ok) {
     console.error(blockRes);
     throw new Error(
@@ -107,10 +144,38 @@ const getBeaconBlock = async (slot = "head", networkName = "mainnet") => {
     );
   }
 
-  const fork = blockRes.meta().version;
+  const detectedFork = blockRes.meta().version;
+  const forkOverride = normalizeBeaconFork(beaconFork);
+  if (forkOverride === "legacy" && detectedFork === "gloas") {
+    throw new Error(
+      `Refusing to use legacy SSZ types for Gloas beacon block ${slot}`
+    );
+  }
+  const fork =
+    forkOverride && forkOverride !== "legacy" ? forkOverride : detectedFork;
+  if (!ssz[fork]) {
+    throw new Error(`Unsupported beacon fork "${fork}" for slot ${slot}`);
+  }
+  if (fork === "gloas") {
+    await assertGloasProgressiveSsz();
+  }
+  log(`Using ${fork} SSZ types for slot ${slot} (${detectedFork} from node)`);
   const BeaconBlock = ssz[fork].BeaconBlock;
-  const BeaconState = ssz[fork].BeaconState;
   const blockView = BeaconBlock.toView(blockRes.value().message);
+
+  return { blockView, fork };
+};
+
+const getBeaconBlock = async (
+  slot = "head",
+  networkName = "mainnet",
+  beaconFork = BEACON_FORK_AUTO
+) => {
+  const block = await getBeaconBlockView(slot, beaconFork);
+  if (!block) throw new Error(`Beacon block ${slot} not found`);
+  const { blockView, fork } = block;
+  const { ssz } = await esmImport("@lodestar/types");
+  const BeaconState = ssz[fork].BeaconState;
 
   const fetchStateSsz = async () => {
     log(`Fetching state for slot ${blockView.slot} from the beacon node`);
@@ -261,6 +326,49 @@ const getBeaconBlock = async (slot = "head", networkName = "mainnet") => {
   return { blockTree, blockView, stateView };
 };
 
+// Fetch just the beacon state lists needed by the staking strategy report.
+const getBeaconStateLists = async (slot) => {
+  const client = await configClient();
+  const rootRes = await client.beacon.getStateRoot({
+    stateId: slot.toString(),
+  });
+  if (!rootRes.ok) {
+    throw new Error(
+      `Failed to get state root for slot ${slot}: ${rootRes.status} ${rootRes.statusText}`
+    );
+  }
+
+  // Pin all consensus reads to the same state, even if the chain reorganizes.
+  const stateId = ethers.utils.hexlify(rootRes.value().root);
+  const options = { responseWireFormat: "json" };
+  const [depositsRes, withdrawalsRes] = await Promise.all([
+    client.beacon.getPendingDeposits({ stateId }, options),
+    client.beacon.getPendingPartialWithdrawals({ stateId }, options),
+  ]);
+  if (!depositsRes.ok) {
+    throw new Error(
+      `Failed to get pending deposits for slot ${slot}: ${depositsRes.status} ${depositsRes.statusText}`
+    );
+  }
+  if (!withdrawalsRes.ok) {
+    throw new Error(
+      `Failed to get pending partial withdrawals for slot ${slot}: ${withdrawalsRes.status} ${withdrawalsRes.statusText}`
+    );
+  }
+
+  const { ssz } = await esmImport("@lodestar/types");
+  return {
+    stateId,
+    slot,
+    pendingDeposits: ssz[depositsRes.meta().version].PendingDeposits.toView(
+      depositsRes.value()
+    ),
+    pendingPartialWithdrawals: ssz[
+      withdrawalsRes.meta().version
+    ].PendingPartialWithdrawals.toView(withdrawalsRes.value()),
+  };
+};
+
 const concatProof = (proof) => {
   const witnessLength = proof.witnesses.length;
   const witnessBytes = new Uint8Array(witnessLength * 32);
@@ -304,8 +412,8 @@ const hashPubKey = (pubKey) => {
 const configClient = async () => {
   // Get the latest slot from the beacon chain API
   // Dynamically import the Lodestar API client as its an ESM module
-  const { getClient } = await import("@lodestar/api");
-  const { config } = await import("@lodestar/config/default");
+  const { getClient } = await esmImport("@lodestar/api");
+  const { config } = await esmImport("@lodestar/config/default");
 
   const baseUrl = process.env.BEACON_PROVIDER_URL;
 
@@ -430,7 +538,7 @@ const getEpoch = async (epochId = "latest") => {
 };
 
 const serializeUint64 = async (value) => {
-  const { ssz } = await import("@lodestar/types");
+  const { ssz } = await esmImport("@lodestar/types");
 
   // Need to convert to little-endian Uint8Array
   const slotLittleEndian = ssz.Slot.serialize(Number(value));
@@ -590,11 +698,14 @@ const verifyDepositSignatureAndMessageRoot = async ({
 module.exports = {
   concatProof,
   getBeaconBlock,
+  getBeaconBlockView,
+  getBeaconStateLists,
   getSlot,
   getBeaconBlockRoot,
   calcBlockTimestamp,
   calcSlot,
   calcEpoch,
+  assertGloasProgressiveSsz,
   getValidator,
   getValidators,
   getValidatorBalance,

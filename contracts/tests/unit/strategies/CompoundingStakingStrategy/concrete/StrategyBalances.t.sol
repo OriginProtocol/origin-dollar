@@ -451,6 +451,7 @@ contract Unit_Concrete_CompoundingStakingStrategy_StrategyBalances_Test is Unit_
 
         vm.prank(governor);
         compoundingStakingStrategy.stakeEth(stakeData, uint64(amount / 1 gwei));
+        _confirmLastMockDeposit();
     }
 
     function test_verifyBalances_partialWithdrawal() public {

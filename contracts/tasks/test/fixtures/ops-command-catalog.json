@@ -2117,6 +2117,15 @@
         "flag": false,
         "variadic": false,
         "type": "string"
+      },
+      {
+        "name": "beaconFork",
+        "description": "Beacon SSZ fork to use for proof generation: auto, legacy, or gloas",
+        "optional": true,
+        "flag": false,
+        "variadic": false,
+        "type": "string",
+        "default": "auto"
       }
     ],
     "destination": "ops:verifyValidator"
@@ -2175,6 +2184,15 @@
         "flag": false,
         "variadic": false,
         "type": "int"
+      },
+      {
+        "name": "beaconFork",
+        "description": "Beacon SSZ fork to use for proof generation: auto, legacy, or gloas",
+        "optional": true,
+        "flag": false,
+        "variadic": false,
+        "type": "string",
+        "default": "auto"
       }
     ],
     "destination": "ops:verifyDeposit"
@@ -2376,6 +2394,91 @@
       }
     ],
     "destination": "ops:snapBalances"
+  },
+  {
+    "name": "verifyBalances",
+    "description": "Verify validator balances on the Beacon chain",
+    "params": [
+      {
+        "name": "relayerId",
+        "description": "KMS relayer id. Defaults to task map override or origin-relayer-production-evm",
+        "optional": true,
+        "flag": false,
+        "variadic": false,
+        "type": "string",
+        "default": "f153abb3-12be-4fa4-be0d-bceeb796ff3e"
+      },
+      {
+        "name": "slot",
+        "description": "Beacon slot to prove. Default: last balances snapshot",
+        "optional": true,
+        "flag": false,
+        "variadic": false,
+        "type": "int"
+      },
+      {
+        "name": "indexes",
+        "description": "Comma separated list of validator indexes. Default: strategy's active validators",
+        "optional": true,
+        "flag": false,
+        "variadic": false,
+        "type": "string"
+      },
+      {
+        "name": "deposits",
+        "description": "Comma separated list of pending deposit indexes for generating unit test data",
+        "optional": true,
+        "flag": false,
+        "variadic": false,
+        "type": "string"
+      },
+      {
+        "name": "dryrun",
+        "description": "Generate proofs without sending transactions",
+        "optional": true,
+        "flag": true,
+        "variadic": false,
+        "type": "boolean",
+        "default": false
+      },
+      {
+        "name": "test",
+        "description": "Generate unit test data",
+        "optional": true,
+        "flag": true,
+        "variadic": false,
+        "type": "boolean",
+        "default": false
+      },
+      {
+        "name": "overIds",
+        "description": "Comma separated list of validator IDs to override balances",
+        "optional": true,
+        "flag": false,
+        "variadic": false,
+        "type": "string",
+        "default": ""
+      },
+      {
+        "name": "overBals",
+        "description": "Comma separated list of validator balances to override",
+        "optional": true,
+        "flag": false,
+        "variadic": false,
+        "type": "string",
+        "default": ""
+      },
+      {
+        "name": "beaconFork",
+        "description": "Beacon SSZ fork to use for proof generation: auto, legacy, or gloas",
+        "optional": true,
+        "flag": false,
+        "variadic": false,
+        "type": "string",
+        "default": "auto"
+      }
+    ],
+    "destination": "ops:verifyBalances"
   },
   {
     "name": "snapStakingStrat",

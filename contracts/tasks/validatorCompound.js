@@ -10,6 +10,8 @@ const {
 const { BigNumber } = require("ethers");
 
 const { getBlock } = require("../tasks/block");
+const { readPendingDepositRoot, getPendingDeposits } = require("./beacon");
+const { ZERO_BYTES32 } = require("../utils/constants");
 const {
   calcDepositRoot,
   calcWithdrawalCredential,
@@ -20,6 +22,7 @@ const {
   calcSlot,
   parseValidatorAmount,
   getBeaconBlock,
+  getBeaconStateLists,
   getValidators: getValidatorsBeacon,
   hashPubKey,
   verifyDepositSignatureAndMessageRoot,
@@ -111,24 +114,6 @@ const getVerifiedValidators = async (strategy, blockTag = "latest") => {
   }
 
   return validators;
-};
-
-const getPendingDeposits = async (strategy, blockTag = "latest") => {
-  const depositCount = await strategy.depositListLength({ blockTag });
-  const deposits = [];
-
-  for (let i = 0; i < toNumber(depositCount); i++) {
-    const pendingDepositRoot = await strategy.depositList(i, { blockTag });
-    const deposit = await strategy.deposits(pendingDepositRoot, { blockTag });
-    deposits.push({
-      pendingDepositRoot,
-      pubKeyHash: deposit.pubKeyHash,
-      amountGwei: deposit.amountGwei,
-      slot: deposit.slot,
-    });
-  }
-
-  return deposits;
 };
 
 async function snapBalances() {
@@ -661,7 +646,7 @@ async function snapStakingStrategy({
   const slot = calcSlot(timestamp, networkName);
   log(`Snapping block ${blockTag} at slot ${slot}`);
 
-  const { stateView } = await getBeaconBlock(slot, networkName);
+  const stateView = await getBeaconStateLists(slot);
 
   const wethAddress = addresses[networkName].WETH;
   const weth = await getContractAt("IERC20", wethAddress);
@@ -691,8 +676,8 @@ async function snapStakingStrategy({
   }
 
   // Pending withdrawals
-  const activeValidators = await getVerifiedValidators(strategy);
-  const validatorIndexes = activeValidators.map((v) => toNumber(v.index));
+  const verifiedValidators = await getVerifiedValidators(strategy, blockTag);
+  const validatorIndexes = verifiedValidators.map((v) => toNumber(v.index));
 
   const totalWithdrawals = await totalPartialWithdrawals(
     stateView,
@@ -701,7 +686,13 @@ async function snapStakingStrategy({
   );
 
   // Verified validators
-  const verifiedValidators = await getVerifiedValidators(strategy, blockTag);
+  const beaconValidators =
+    validatorIndexes.length === 0
+      ? []
+      : await getValidatorsBeacon(validatorIndexes, stateView.stateId);
+  const validatorsByIndex = new Map(
+    [].concat(beaconValidators).map((validator) => [validator.index, validator])
+  );
   console.log(`\n${verifiedValidators.length || "No"} verified validators:`);
   if (verifiedValidators.length > 0) {
     console.log(
@@ -710,18 +701,18 @@ async function snapStakingStrategy({
   }
   let totalValidators = BigNumber.from(0);
   for (const validator of verifiedValidators) {
-    const balance = stateView.balances.get(validator.index);
-    const validatorData = await strategy.validator(validator.pubKeyHash, {
-      blockTag,
-    });
-    const beaconValidator = stateView.validators.get(validator.index);
+    const beaconValidator = validatorsByIndex.get(toNumber(validator.index));
+    if (!beaconValidator) {
+      throw new Error(`Validator ${validator.index} not found at slot ${slot}`);
+    }
+    const balance = beaconValidator.balance;
     console.log(
       `  ${formatUnits(balance, 9).padEnd(14)} ${
         validator.index
-      } ${validatorStatus(validatorData.state).padEnd(8)} ${toHex(
+      } ${validatorStatus(validator.state).padEnd(8)} ${
         beaconValidator.pubkey
-      )} ${beaconValidator.withdrawableEpoch || "\t\t"}     ${
-        beaconValidator.exitEpoch || ""
+      } ${beaconValidator.withdrawableepoch || "\t\t"}     ${
+        beaconValidator.exitepoch || ""
       }`
     );
     totalValidators = totalValidators.add(balance);
@@ -810,9 +801,18 @@ async function logDeposits(
   stateView
 ) {
   const deposits = await getPendingDeposits(strategy, blockTag);
+  await Promise.all(
+    deposits.map(async (deposit) => {
+      deposit.canonicalRoot = await readPendingDepositRoot(
+        strategy,
+        deposit.pendingDepositRoot,
+        blockTag
+      );
+    })
+  );
   const depositsMissingPubKeys = deposits.filter(
-    ({ pendingDepositRoot }) =>
-      !findDepositInQueue(pendingDepositRoot, stateView).pendingDeposit
+    ({ canonicalRoot }) =>
+      !findDepositInQueue(canonicalRoot, stateView).pendingDeposit
   );
   const eventPubKeys = await getDepositPubKeysFromEvents(
     strategy,
@@ -823,7 +823,7 @@ async function logDeposits(
   );
   const validatorIndexes = await getValidatorIndexes(
     [...eventPubKeys.values()],
-    stateView.slot
+    stateView.stateId || stateView.slot
   );
   let totalDeposits = BigNumber.from(0);
   console.log(`\n${deposits.length || "No"} pending strategy deposits:`);
@@ -834,7 +834,7 @@ async function logDeposits(
   }
   for (const deposit of deposits) {
     const { pendingDeposit, position } = findDepositInQueue(
-      deposit.pendingDepositRoot,
+      deposit.canonicalRoot,
       stateView
     );
     const pubKey = pendingDeposit
@@ -847,7 +847,10 @@ async function logDeposits(
       `  ${deposit.pendingDepositRoot} ${formatUnits(
         deposit.amountGwei,
         9
-      ).padEnd(14)} ${deposit.slot} ${position
+      ).padEnd(14)} ${deposit.slot} ${(deposit.canonicalRoot === ZERO_BYTES32
+        ? "?"
+        : position
+      )
         .toString()
         .padStart(5)} ${validatorIndex.toString().padStart(7)} ${pubKey}`
     );
@@ -876,16 +879,25 @@ async function getDepositPubKeysFromEvents(
       `${proxyName}.json`
     );
     const deployment = JSON.parse(readFileSync(deploymentPath, "utf8"));
-    const fromBlock = deployment.receipt.blockNumber;
+    // Foundry deployment descriptors do not always include the deployment receipt.
+    // Search backward from the snapshot so recent deposits are found first.
+    const fromBlock = deployment.receipt?.blockNumber ?? 0;
+    const toBlock =
+      blockTag === "latest"
+        ? await strategy.provider.getBlockNumber()
+        : blockTag;
     const eventTopic = strategy.interface.getEventTopic("ETHStaked");
     const pubKeyHashes = deposits.map(({ pubKeyHash }) => pubKeyHash);
+    const depositRoots = deposits.map(
+      ({ pendingDepositRoot }) => pendingDepositRoot
+    );
     const blockBatchSize = 10000;
 
-    for (let startBlock = fromBlock; startBlock <= blockTag; ) {
-      const endBlock = Math.min(startBlock + blockBatchSize - 1, blockTag);
+    for (let endBlock = toBlock; endBlock >= fromBlock; ) {
+      const startBlock = Math.max(endBlock - blockBatchSize + 1, fromBlock);
       const logs = await strategy.provider.getLogs({
         address: strategy.address,
-        topics: [eventTopic, pubKeyHashes],
+        topics: [eventTopic, pubKeyHashes, depositRoots],
         fromBlock: startBlock,
         toBlock: endBlock,
       });
@@ -894,7 +906,7 @@ async function getDepositPubKeysFromEvents(
         pubKeys.set(event.args.pendingDepositRoot, event.args.pubKey);
       }
       if (pubKeys.size === deposits.length) break;
-      startBlock = endBlock + 1;
+      endBlock = startBlock - 1;
     }
   } catch (err) {
     log(
