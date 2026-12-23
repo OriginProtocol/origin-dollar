@@ -326,6 +326,49 @@ const getBeaconBlock = async (
   return { blockTree, blockView, stateView };
 };
 
+// Fetch just the beacon state lists needed by the staking strategy report.
+const getBeaconStateLists = async (slot) => {
+  const client = await configClient();
+  const rootRes = await client.beacon.getStateRoot({
+    stateId: slot.toString(),
+  });
+  if (!rootRes.ok) {
+    throw new Error(
+      `Failed to get state root for slot ${slot}: ${rootRes.status} ${rootRes.statusText}`
+    );
+  }
+
+  // Pin all consensus reads to the same state, even if the chain reorganizes.
+  const stateId = ethers.utils.hexlify(rootRes.value().root);
+  const options = { responseWireFormat: "json" };
+  const [depositsRes, withdrawalsRes] = await Promise.all([
+    client.beacon.getPendingDeposits({ stateId }, options),
+    client.beacon.getPendingPartialWithdrawals({ stateId }, options),
+  ]);
+  if (!depositsRes.ok) {
+    throw new Error(
+      `Failed to get pending deposits for slot ${slot}: ${depositsRes.status} ${depositsRes.statusText}`
+    );
+  }
+  if (!withdrawalsRes.ok) {
+    throw new Error(
+      `Failed to get pending partial withdrawals for slot ${slot}: ${withdrawalsRes.status} ${withdrawalsRes.statusText}`
+    );
+  }
+
+  const { ssz } = await esmImport("@lodestar/types");
+  return {
+    stateId,
+    slot,
+    pendingDeposits: ssz[depositsRes.meta().version].PendingDeposits.toView(
+      depositsRes.value()
+    ),
+    pendingPartialWithdrawals: ssz[
+      withdrawalsRes.meta().version
+    ].PendingPartialWithdrawals.toView(withdrawalsRes.value()),
+  };
+};
+
 const concatProof = (proof) => {
   const witnessLength = proof.witnesses.length;
   const witnessBytes = new Uint8Array(witnessLength * 32);
@@ -643,6 +686,7 @@ module.exports = {
   concatProof,
   getBeaconBlock,
   getBeaconBlockView,
+  getBeaconStateLists,
   getSlot,
   getBeaconBlockRoot,
   calcBlockTimestamp,
