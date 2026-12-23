@@ -12,7 +12,7 @@
 | eth, hyper | crossChainRelayHyperEVM |
 | arb | updateVotemarketEpochs |
 | eth, base | crossChainRelay, manageMerklBribes, proposeVaultStrategyMoves, relayCCTPMessage |
-| hoodi | claimHoodiGovernance, depositToHoodiStakingStrategy, upgradeHoodiBeaconProofRouter, withdrawFromHoodiStakingStrategy |
+| hoodi | claimHoodiGovernance, depositToHoodiStakingStrategy, sendHoodiTransaction, upgradeHoodiBeaconProofRouter, withdrawFromHoodiStakingStrategy |
 | eth, hoodi | stakeValidator, withdrawValidator |
 | eth, sonic, base, plume | otokenAddWithdrawalQueueLiquidity |
 | eth, sonic, hyper, base, arb, plume, hoodi | healthcheck |
